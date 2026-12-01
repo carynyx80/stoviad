@@ -1,11 +1,11 @@
 import config from "@/stovia.config.json";
 import Reveal, { Eyebrow } from "./Reveal";
 
-const pct = (bps: number) => `${(bps / 100).toFixed(1)}%`;
+const pct = (bps: number) => `${(bps / 100).toFixed(2)}%`;
 
 export default function Fees() {
   const rows = [
-    { k: "Platform", v: pct(config.platformFeeBps), d: "Keeps the lights on. Routed to the Stovia treasury.", c: "text-gold" },
+    { k: "Platform", v: pct(config.platformFeeBps), d: "Keeps the lights on. Accrues to the Stovia treasury, on-chain.", c: "text-gold" },
     { k: "Creator", v: pct(config.creatorFeeBps), d: "Paid to the bonded creator, as long as the coin is breathing.", c: "text-bone" },
   ];
   const total = pct(config.platformFeeBps + config.creatorFeeBps);
@@ -20,7 +20,7 @@ export default function Fees() {
             <span className="block font-serif italic font-normal normal-case text-gold tracking-[-0.02em]">Both tiny.</span>
           </h2>
           <p className="mt-6 max-w-md text-lg leading-relaxed text-bone-dim">
-            No hidden spread, no launch tax, no &ldquo;migration&rdquo; surprise. {total} on volume, split down the middle.
+            Taken on every trade on the built-in bonding curve. No hidden spread, no launch tax, no &ldquo;migration&rdquo; surprise. {total} on volume, split down the middle.
           </p>
         </Reveal>
         <div className="lg:col-span-6">

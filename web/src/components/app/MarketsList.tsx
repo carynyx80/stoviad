@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ArrowUpRight, LineChart, Lock, RefreshCw } from "lucide-react";
-import { getMarkets, getStats, marketPhase, type ResolverMarket, type Stats } from "@/lib/markets/resolver";
-import { fmtCountdown, fmtLamports, useResolver } from "@/lib/markets/hooks";
+import { getMarkets, getStats, marketPhase, type Phase, type StoviaMarket } from "@/lib/markets/data";
+import type { Stats } from "@/lib/api";
+import { fmtCountdown, useLoader } from "@/lib/markets/hooks";
 import { useNow } from "@/lib/useApi";
-import { fmtNum } from "@/lib/format";
+import { fmtNum, fmtWei } from "@/lib/format";
+import { NATIVE_SYMBOL } from "@/lib/config";
 import { EmptyState, Skeleton, Stat, TokenAvatar } from "./ui";
-
-type Phase = ReturnType<typeof marketPhase>;
 
 const PHASE_CLS: Record<Phase, string> = {
   open: "border-bone-dim/40 text-bone",
@@ -23,15 +23,15 @@ export function PhaseChip({ phase }: { phase: Phase }) {
   return <span className={`inline-flex shrink-0 rounded-full border px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em] ${PHASE_CLS[phase]}`}>{phase}</span>;
 }
 
-export function McapBar({ m }: { m: ResolverMarket }) {
-  const cur = m.twapMcapLamports ?? m.currentMcapLamports;
-  const tgt = m.targetMcapLamports;
+export function McapBar({ m }: { m: StoviaMarket }) {
+  const cur = m.twapMcapWei ?? m.currentMcapWei;
+  const tgt = m.targetMcapWei;
   const pct = cur != null && tgt != null && tgt > BigInt(0) ? Math.min(1, Number((cur * BigInt(10_000)) / tgt) / 10_000) : 0;
   return (
     <div className="min-w-0">
       <div className="flex justify-between gap-2 font-mono text-[11px] text-bone-dim">
-        <span className="truncate">{fmtLamports(cur, 2)} SOL mcap</span>
-        <span className="truncate">target {fmtLamports(tgt, 2)}</span>
+        <span className="truncate">{fmtWei(cur, 2)} {NATIVE_SYMBOL} mcap</span>
+        <span className="truncate">target {fmtWei(tgt, 2)}</span>
       </div>
       <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-ink-3" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct * 100)} aria-label="Market cap vs target">
         <div className={`h-full ${pct >= 1 ? "bg-gold" : "bg-blood-hot"}`} style={{ width: `${pct * 100}%` }} />
@@ -40,7 +40,7 @@ export function McapBar({ m }: { m: ResolverMarket }) {
   );
 }
 
-export function phaseClock(m: ResolverMarket, phase: Phase, now: number | null): string {
+export function phaseClock(m: StoviaMarket, phase: Phase, now: number | null): string {
   if (phase === "open") return `closes in ${fmtCountdown(m.deadline, now)}`;
   if (phase === "revealing") return `reveal ends in ${fmtCountdown(m.revealEnds, now)}`;
   if (phase === "settling") return "settling…";
@@ -50,8 +50,8 @@ export function phaseClock(m: ResolverMarket, phase: Phase, now: number | null):
 const FILTERS = ["all", "open", "revealing", "settled"] as const;
 
 export function MarketsList() {
-  const markets = useResolver<ResolverMarket[]>(getMarkets, [], 30_000);
-  const stats = useResolver<Stats>(getStats, [], 60_000);
+  const markets = useLoader<StoviaMarket[]>(getMarkets, [], 30_000);
+  const stats = useLoader<Stats>(getStats, [], 60_000);
   const now = useNow(1000);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("all");
   const st = stats.status === "ready" ? stats.data : null;
@@ -79,7 +79,7 @@ export function MarketsList() {
       {markets.status === "loading" && <Skeleton rows={5} />}
 
       {markets.status === "error" && (
-        <EmptyState title="The arena went dark." body="The Stovia resolver isn't answering right now. Markets will reappear as soon as it's back.">
+        <EmptyState title="The arena went dark." body={markets.message || "The Stovia indexer isn't answering right now. Markets will reappear as soon as it's back."}>
           <button type="button" onClick={markets.reload} className="inline-flex h-11 items-center gap-2 rounded-full border border-line px-5 font-mono text-xs uppercase tracking-[0.16em] text-bone-dim transition hover:border-gold hover:text-gold focus-visible:outline-2 focus-visible:outline-gold">
             <RefreshCw className="h-4 w-4" aria-hidden /> Retry
           </button>
@@ -115,7 +115,7 @@ export function MarketsList() {
           ) : (
             <ul className="divide-y divide-line border-y border-line">
               {rows.map(({ m, phase }) => (
-                <li key={m.market} className="grid grid-cols-[auto_1fr_auto] items-center gap-x-4 gap-y-3 py-5 sm:grid-cols-[auto_2fr_1.6fr_1.2fr_auto] sm:px-3">
+                <li key={m.token} className="grid grid-cols-[auto_1fr_auto] items-center gap-x-4 gap-y-3 py-5 sm:grid-cols-[auto_2fr_1.6fr_1.2fr_auto] sm:px-3">
                   <TokenAvatar src={m.image} ticker={m.symbol} />
                   <div className="min-w-0">
                     <p className="truncate font-display text-lg font-bold text-bone">{m.name}</p>
@@ -133,11 +133,11 @@ export function MarketsList() {
                   <div className="col-start-3 row-start-1 flex flex-col items-end gap-2 sm:col-start-auto sm:row-start-auto sm:flex-row sm:items-center">
                     <PhaseChip phase={phase} />
                     <div className="flex items-center gap-2">
-                      <Link href={`/app/token/${encodeURIComponent(m.mint)}`} aria-label={`${m.name} token page`} className="inline-flex h-9 items-center gap-1 rounded-full border border-line px-3 font-mono text-[11px] uppercase tracking-[0.14em] text-bone-dim transition hover:border-gold hover:text-gold focus-visible:outline-2 focus-visible:outline-gold">
+                      <Link href={`/app/token/${m.token}`} aria-label={`${m.name} token page`} className="inline-flex h-9 items-center gap-1 rounded-full border border-line px-3 font-mono text-[11px] uppercase tracking-[0.14em] text-bone-dim transition hover:border-gold hover:text-gold focus-visible:outline-2 focus-visible:outline-gold">
                         <LineChart className="h-3.5 w-3.5" aria-hidden /> Trade
                       </Link>
                       <Link
-                        href={`/app/bets?market=${encodeURIComponent(m.market)}`}
+                        href={`/app/bets?market=${m.token}`}
                         className={`inline-flex h-9 items-center gap-1 rounded-full px-3 font-mono text-[11px] font-bold uppercase tracking-[0.14em] transition focus-visible:outline-2 focus-visible:outline-gold ${phase === "open" ? "bg-gold text-ink hover:bg-gold-hot" : "border border-line text-bone hover:border-gold hover:text-gold"}`}
                       >
                         {phase === "open" ? "Bet" : phase === "revealing" ? "Reveal" : "View"} <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />

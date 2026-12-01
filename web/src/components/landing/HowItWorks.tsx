@@ -3,13 +3,16 @@
 import { motion, useScroll, useTransform } from "framer-motion";
 import { useRef } from "react";
 import Reveal, { Eyebrow } from "./Reveal";
+import config from "@/stovia.config.json";
+
+const SYM = config.chain.nativeSymbol;
 
 const STEPS = [
   {
     n: "01",
     title: "Launch",
     accent: "with a bond.",
-    body: "Creators lock SOL behind their own coin. Skin in the game, on-chain, before the first buy. Rug it and the bond feeds the people who called it.",
+    body: `Creators lock ${SYM} behind their own coin and set a market-cap target. Skin in the game, held by the Stovia contract, before the first buy on the built-in bonding curve. Rug it and the bond feeds the people who called it.`,
     tag: "CREATOR BOND",
     color: "text-gold",
   },
@@ -17,7 +20,7 @@ const STEPS = [
     n: "02",
     title: "Sealed",
     accent: "bets.",
-    body: "Every token opens a survival market. Back YES it lives through the window, or NO it dies. Sizes stay sealed inside Helius Privacy Rings, so nobody can front-run the verdict.",
+    body: "Every token opens a survival market. Back YES it lives through the window, or NO it dies. Your side is sealed in a commit-reveal hash until the deadline, so nobody can front-run the verdict. Stakes are public; sides are not.",
     tag: "YES / NO",
     color: "text-bone",
   },
@@ -25,7 +28,7 @@ const STEPS = [
     n: "03",
     title: "Survive",
     accent: "or get paid.",
-    body: "When the clock hits zero the market settles. Survivors pay the believers. Corpses pay the skeptics. Either way, someone walks away with SOL.",
+    body: `When the clock hits zero, bettors reveal and anyone can settle on the market-cap TWAP. Survivors pay the believers. Corpses pay the skeptics. Either way, someone walks away with ${SYM}.`,
     tag: "SETTLEMENT",
     color: "text-blood-hot",
   },

@@ -1,33 +1,32 @@
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
-import { timingSafeEqual } from 'node:crypto';
-import { Connection, PublicKey } from '@solana/web3.js';
+import { getAddress, isAddress } from 'viem';
 import { z } from 'zod';
 import { VERSION, publicConfig } from './config.js';
-import { buildViews } from './views.js';
-import { normalise, decodeLogs } from './helius.js';
-import { heliusProxy } from './heliusProxy.js';
+import { buildViews, MARKET_STATUSES } from './views.js';
+import { rpcProxy } from './rpcProxy.js';
+import { withTimeout } from './chain.js';
 
-const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(`timeout after ${ms}ms`)), ms))]);
-
-function safeEqual(a, b) {
-  const x = Buffer.from(String(a ?? ''));
-  const y = Buffer.from(String(b ?? ''));
-  return x.length === y.length && timingSafeEqual(x, y);
-}
-
-const isPubkey = (s) => { try { new PublicKey(s); return true; } catch { return false; } };
 const ListQuery = z.object({
   limit: z.coerce.number().int().min(1).max(500).default(100),
   offset: z.coerce.number().int().min(0).default(0),
 });
 
-export async function buildServer({ cfg, store, logger }) {
+const toAddress = (s) => (typeof s === 'string' && isAddress(s, { strict: false }) ? getAddress(s) : null);
+
+/**
+ * @param {object} o
+ * @param {object} o.cfg       loadConfig() result
+ * @param {object} o.store     MemoryStore | PostgresStore
+ * @param {object} [o.chain]   createChain() result (optional: tests run without it)
+ * @param {object} [o.indexer] Indexer (optional)
+ */
+export async function buildServer({ cfg, store, chain = null, indexer = null, logger }) {
   const app = Fastify({
     ...(logger ? { loggerInstance: logger } : { logger: { level: cfg.logLevel } }),
     trustProxy: true,
-    bodyLimit: 5 * 1024 * 1024,
+    bodyLimit: 1024 * 1024,
   });
 
   // ---- CORS
@@ -40,41 +39,20 @@ export async function buildServer({ cfg, store, logger }) {
       cb(null, ok);
     },
     methods: ['GET', 'POST', 'OPTIONS'],
-    // The SPR SDK reads these on prover/attestation responses.
-    exposedHeaders: ['Spr-Tee', 'Retry-After'],
+    exposedHeaders: ['Retry-After'],
     maxAge: 600,
   });
 
-  // ---- light rate limiting (webhook exempt: Helius bursts)
   await app.register(rateLimit, {
     max: cfg.rateLimitMax,
     timeWindow: '1 minute',
-    allowList: (req) => req.url.startsWith('/webhooks/') || req.url === '/health',
+    allowList: (req) => req.url === '/health',
   });
 
-  // ---- Helius proxy (/rpc, /v1/spr/*): own content parsers + per-route limits, encapsulated
-  await app.register(heliusProxy, { cfg });
+  // ---- read-only JSON-RPC passthrough (own per-route limit)
+  await app.register(rpcProxy, { cfg });
 
-  // ---- chain
-  const connection = new Connection(cfg.rpcUrl, { commitment: 'confirmed' });
-  let deployedCache = { value: false, at: 0, error: null };
-  let deployedInflight = null;
-  async function programDeployed() {
-    if (Date.now() - deployedCache.at < 60_000) return deployedCache.value;
-    if (!deployedInflight) {
-      deployedInflight = withTimeout(connection.getAccountInfo(new PublicKey(cfg.programId)), 5_000)
-        .then((info) => { deployedCache = { value: !!info?.executable, at: Date.now(), error: null }; })
-        .catch((err) => {
-          app.log.warn({ err: err.message }, 'programDeployed check failed');
-          deployedCache = { value: deployedCache.value, at: Date.now(), error: err.message };
-        })
-        .finally(() => { deployedInflight = null; });
-    }
-    await deployedInflight;
-    return deployedCache.value;
-  }
-
-  // ---- views cache (invalidated on new webhook data)
+  // ---- views cache (invalidated when the indexer stores new events)
   let viewsCache = null;
   async function views() {
     if (viewsCache && Date.now() - viewsCache.at < 5_000) return viewsCache.v;
@@ -82,10 +60,22 @@ export async function buildServer({ cfg, store, logger }) {
     viewsCache = { v, at: Date.now() };
     return v;
   }
+  app.decorate('invalidateViews', () => { viewsCache = null; });
+
   const page = (arr, q) => {
     const { limit, offset } = ListQuery.parse(q ?? {});
     return { items: arr.slice(offset, offset + limit), total: arr.length, limit, offset };
   };
+
+  /** Best-effort live curve data from the contract views (cached; never fails the request). */
+  async function withLive(m, { wait }) {
+    if (!m) return m;
+    if (m.settlement) return { ...m, currentMcapWei: m.mcapWei ?? null, twapWei: m.settlement.twapMcapWei };
+    const live = chain ? await chain.marketLive(m.id ?? m.address, { wait }).catch(() => null) : null;
+    return { ...m, currentMcapWei: live?.currentMcapWei ?? m.mcapWei ?? null, twapWei: live?.twapWei ?? null };
+  }
+
+  const indexerStatus = () => (indexer ? indexer.status() : { running: false, indexedBlock: null });
 
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof z.ZodError) return reply.code(400).send({ error: 'bad_request', issues: err.issues });
@@ -96,97 +86,84 @@ export async function buildServer({ cfg, store, logger }) {
   app.setNotFoundHandler((req, reply) => reply.code(404).send({ error: 'not_found' }));
 
   // ---- routes
-  app.get('/', async () => ({ name: 'stovia-api', version: VERSION, network: cfg.network, docs: '/config' }));
+  app.get('/', async () => ({ name: 'stovia-api', version: VERSION, network: cfg.chainName, chainId: cfg.chainId, docs: '/config' }));
 
-  app.get('/health', async () => ({
-    ok: true,
-    network: cfg.network,
-    programId: cfg.programId,
-    programDeployed: await programDeployed(),
-    db: store.kind,
-    version: VERSION,
-    uptimeSec: Math.round(process.uptime()),
-  }));
+  app.get('/health', async () => {
+    const ix = indexerStatus();
+    let contractDeployed = false;
+    if (chain) contractDeployed = await withTimeout(chain.contractDeployed(), 4_000).catch(() => false);
+    return {
+      ok: true,
+      network: cfg.chainName,
+      chainId: cfg.chainId,
+      stoviaAddress: cfg.stoviaAddress,
+      contractDeployed,
+      db: store.kind,
+      version: VERSION,
+      indexedBlock: ix.indexedBlock ?? null,
+      headBlock: ix.headBlock ?? null,
+      indexer: { running: !!ix.running, lagBlocks: ix.lagBlocks ?? null, lastError: ix.lastError ?? null, lastSyncAt: ix.lastSyncAt ?? null },
+      uptimeSec: Math.round(process.uptime()),
+    };
+  });
 
   app.get('/config', async () => publicConfig(cfg));
 
   app.get('/tokens', async (req) => page((await views()).tokens, req.query));
-  app.get('/tokens/:mint', async (req, reply) => {
-    const { mint } = req.params;
-    if (!isPubkey(mint)) return reply.code(400).send({ error: 'invalid_mint' });
-    const t = (await views()).token(mint);
-    return t ?? reply.code(404).send({ error: 'token_not_found' });
+  app.get('/tokens/:address', async (req, reply) => {
+    const addr = toAddress(req.params.address);
+    if (!addr) return reply.code(400).send({ error: 'invalid_address' });
+    const v = await views();
+    const t = v.token(addr);
+    if (!t) return reply.code(404).send({ error: 'token_not_found' });
+    const live = await withLive(v.market(addr), { wait: true });
+    return { ...t, currentMcapWei: live.currentMcapWei, twapWei: live.twapWei };
   });
 
-  app.get('/markets', async (req) => {
+  app.get('/markets', async (req, reply) => {
     const status = typeof req.query?.status === 'string' ? req.query.status : null;
+    const accepted = [...MARKET_STATUSES, 'settled'];
+    if (status && !accepted.includes(status)) return reply.code(400).send({ error: 'invalid_status', accepted });
     const all = (await views()).markets;
-    return page(status ? all.filter((m) => m.status === status) : all, req.query);
+    const filtered = !status ? all : status === 'settled' ? all.filter((m) => m.settlement) : all.filter((m) => m.status === status);
+    const p = page(filtered, req.query);
+    p.items = await Promise.all(p.items.map((m) => withLive(m, { wait: false })));
+    return p;
   });
-  app.get('/markets/:id', async (req, reply) => {
-    const { id } = req.params;
-    if (!isPubkey(id)) return reply.code(400).send({ error: 'invalid_market_id' });
-    const m = (await views()).market(id);
-    return m ?? reply.code(404).send({ error: 'market_not_found' });
+  app.get('/markets/:address', async (req, reply) => {
+    const addr = toAddress(req.params.address);
+    if (!addr) return reply.code(400).send({ error: 'invalid_market_id' });
+    const m = (await views()).market(addr);
+    if (!m) return reply.code(404).send({ error: 'market_not_found' });
+    return withLive(m, { wait: true });
   });
 
-  app.get('/stats', async () => ({ ...(await views()).stats, indexer: await store.counts() }));
+  app.get('/stats', async () => ({ ...(await views()).stats, indexer: { ...(await store.counts()), indexedBlock: indexerStatus().indexedBlock ?? null } }));
 
   app.get('/creators', async (req) => page((await views()).creators, req.query));
   app.get('/creators/:address', async (req, reply) => {
-    const { address } = req.params;
-    if (!isPubkey(address)) return reply.code(400).send({ error: 'invalid_address' });
-    const c = (await views()).creator(address);
+    const addr = toAddress(req.params.address);
+    if (!addr) return reply.code(400).send({ error: 'invalid_address' });
+    const c = (await views()).creator(addr);
     return c ?? reply.code(404).send({ error: 'creator_not_found' });
   });
 
-  // ---- Helius webhook
-  app.post('/webhooks/helius', { config: { rateLimit: false } }, async (req, reply) => {
-    if (!cfg.webhookSecret) {
-      req.log.warn('webhook rejected: HELIUS_WEBHOOK_SECRET not configured');
-      return reply.code(503).send({ error: 'webhook_not_configured' });
+  // Bets of one wallet. Sides appear only after BetRevealed; empty (not 404) for unknown wallets.
+  app.get('/portfolio/:address', async (req, reply) => {
+    const addr = toAddress(req.params.address);
+    if (!addr) return reply.code(400).send({ error: 'invalid_address' });
+    const p = (await views()).portfolio(addr);
+    if (chain) {
+      // Prefer the contract's payoutOf for settled, revealed, unclaimed bets (best effort).
+      const found = new Map();
+      await withTimeout(Promise.all(p.bets.map(async (b) => {
+        if (b.claimed || !b.revealed || !['survived', 'died'].includes(b.marketStatus)) return;
+        const onchain = await chain.payoutOf(b.token, addr).catch(() => null);
+        if (onchain != null) found.set(b.token, onchain);
+      })), 2_500).catch(() => {});
+      for (const b of p.bets) if (found.has(b.token)) Object.assign(b, { payoutWei: found.get(b.token), payoutSource: 'chain' });
     }
-    if (!safeEqual(req.headers.authorization, cfg.webhookSecret)) {
-      return reply.code(401).send({ error: 'unauthorized' });
-    }
-    const body = req.body;
-    const txs = Array.isArray(body) ? body : body && typeof body === 'object' ? [body] : null;
-    if (!txs) return reply.code(400).send({ error: 'expected_json_array' });
-
-    const result = { received: txs.length, relevant: 0, inserted: 0, duplicates: 0, events: 0, decoded: 0, skipped: 0, errors: 0 };
-    for (const raw of txs) {
-      const tx = normalise(raw, cfg.programId);
-      if (!tx || !tx.touchesProgram) { result.skipped++; continue; }
-      result.relevant++;
-      try {
-        let logs = tx.logs;
-        // Enhanced payloads have no logs: fetch them (best effort) so we can decode events.
-        if (!logs && !tx.failed) {
-          try {
-            const full = await withTimeout(connection.getTransaction(tx.signature, { commitment: 'confirmed', maxSupportedTransactionVersion: 0 }), 6_000);
-            logs = full?.meta?.logMessages ?? null;
-            if (full?.slot && !tx.slot) tx.slot = full.slot;
-            if (full?.blockTime && !tx.timestamp) tx.timestamp = full.blockTime;
-          } catch (err) {
-            req.log.warn({ sig: tx.signature, err: err.message }, 'could not fetch logs; storing raw only');
-          }
-        }
-        const events = tx.failed || !logs ? [] : decodeLogs(logs, cfg.programId);
-        const { inserted } = await store.recordTransaction({ ...tx, events });
-        if (inserted) {
-          result.inserted++;
-          result.events += events.length;
-          result.decoded += events.filter((e) => e.decoded).length;
-          req.log.info({ sig: tx.signature, events: events.map((e) => e.name || 'unknown') }, 'indexed transaction');
-        } else result.duplicates++;
-      } catch (err) {
-        result.errors++;
-        req.log.error({ sig: tx.signature, err: err.message }, 'failed to index transaction');
-      }
-    }
-    if (result.inserted) viewsCache = null;
-    // 200 even on partial errors would make Helius drop data; return 500 so it retries (idempotent).
-    return reply.code(result.errors ? 500 : 200).send(result);
+    return p;
   });
 
   return app;

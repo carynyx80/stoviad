@@ -1,23 +1,18 @@
 {
+  "_note": "Elysium testnet defaults. stoviaAddress and deployBlock are zero placeholders that contracts/scripts/deploy.ts fills in after a deploy (zero address = not deployed). companyWallet is a zero placeholder that must be set by hand to the company's EVM (0x) wallet before launch. Env vars override these values (NEXT_PUBLIC_* for web; STOVIA_ADDRESS, RPC_URL, CHAIN_ID, DEPLOY_BLOCK for services). The chain id and RPC are UNVERIFIED: check them against Kinetiq's official docs.",
   "name": "Stovia",
-  "network": "mainnet-beta",
-  "programId": "6f54qVP1zv9F36A5Cxj9ogzm5DSVY1pQFndZWTwcVL8",
-  "companyWallet": "3aeVzSa3XKR8vstMFkXzVCnokcC4LApQPH3S8G7ckLgm",
-  "admin": "3aeVzSa3XKR8vstMFkXzVCnokcC4LApQPH3S8G7ckLgm",
-  "resolver": "3aeVzSa3XKR8vstMFkXzVCnokcC4LApQPH3S8G7ckLgm",
+  "chain": {
+    "id": 99801,
+    "name": "Elysium Testnet",
+    "rpcUrl": "https://testnet-rpc.elysium.kinetiq.xyz",
+    "explorerUrl": "",
+    "nativeSymbol": "HYPE",
+    "nativeDecimals": 18
+  },
+  "stoviaAddress": "0x0000000000000000000000000000000000000000",
+  "deployBlock": 0,
+  "companyWallet": "0x0000000000000000000000000000000000000000",
   "platformFeeBps": 10,
   "creatorFeeBps": 10,
-  "privacyRings": {
-    "program": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW",
-    "userRegistry": "regy3WAeRXMYuMYxr5iK3Bf9Arr3PcxGxyzAddbiqDQ",
-    "stateTree": "777pvSGe5LaBd9nCczvE2FXEauiwtfGJ5XRpjKyniGor",
-    "solInterfacePda": "CiNmas621VuyofiDSrEPfTXHKrdZuB6jMKECyNiMpLXE"
-  },
-  "domain": "www.stovia.xyz",
-  "meteoraDbc": {
-    "program": "dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN",
-    "config": "ESZF2rgMjjeWYyAq5XDBSujpt3hGtjsEmW825N4e5fFy",
-    "tradeFeeBps": 25,
-    "split": "Stovia 0.10% / creator 0.10% / Meteora 0.05%"
-  }
+  "domain": "www.stovia.xyz"
 }

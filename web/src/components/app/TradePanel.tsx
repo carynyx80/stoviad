@@ -1,58 +1,71 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import BN from "bn.js";
-import { useConnection, useWallet } from "@solana/wallet-adapter-react";
-import { useWalletModal } from "@solana/wallet-adapter-react-ui";
-import { ExternalLink, Loader2, Wallet } from "lucide-react";
+import { erc20Abi, formatUnits, parseUnits, type Hex } from "viem";
+import { useAccount, useReadContract } from "wagmi";
+import { Loader2, Wallet } from "lucide-react";
 import { Panel, Field, inputCls } from "./ui";
-import { fmtNum, fmtSol } from "@/lib/format";
-import { errText, solscanTx } from "@/lib/admin/tx";
-import { buildBuyTx, buildSellTx, quoteSwap, signSendConfirm, tokenBalance, type PoolView, type Quote } from "@/lib/dbc/client";
+import { fmtHype, fmtNum, fmtWei, parseHypeInput } from "@/lib/format";
+import { errText, stepLabel, useStoviaTx, type TxStep } from "@/lib/tx";
+import { calls } from "@/lib/markets/actions";
+import { minOut, quoteBuy, quoteSell, type CurveState, type Quote } from "@/lib/curve";
+import { CONTRACT_LIVE, elysium, NATIVE_SYMBOL } from "@/lib/config";
+import type { StoviaMarket } from "@/lib/markets/data";
+import { useNativeBalance } from "@/components/wallet/useNativeBalance";
+import { useConnectModal } from "@/components/wallet/ConnectModal";
+import { TxLink } from "@/components/wallet/TxButton";
 
 const SLIPPAGES = [50, 100, 300, 500];
+const DECIMALS = 18;
+const GAS_BUFFER = BigInt("5000000000000000"); // 0.005 HYPE kept back for gas
 
-type Phase = { s: "idle" } | { s: "busy"; label: string } | { s: "done"; sig: string } | { s: "error"; msg: string };
+type Phase = { s: "idle" } | { s: "busy"; step: TxStep; hash?: Hex } | { s: "done"; hash: Hex } | { s: "error"; msg: string } | { s: "soon" };
 
-export function TradePanel({ view, symbol, onTraded }: { view: PoolView; symbol: string; onTraded?: () => void }) {
-  const { connection } = useConnection();
-  const wallet = useWallet();
-  const { setVisible } = useWalletModal();
+export function TradePanel({ market, symbol, onTraded }: { market: StoviaMarket; symbol: string; onTraded?: () => void }) {
+  const { address, isConnected } = useAccount();
+  const { open } = useConnectModal();
+  const send = useStoviaTx();
+  const native = useNativeBalance();
+  const tokenBal = useReadContract({
+    address: market.token,
+    abi: erc20Abi,
+    functionName: "balanceOf",
+    args: address ? [address] : undefined,
+    chainId: elysium.id,
+    query: { enabled: !!address && CONTRACT_LIVE, refetchInterval: 30_000 },
+  });
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const connected = mounted && isConnected;
+
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [amount, setAmount] = useState("");
   const [slippage, setSlippage] = useState(100);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteErr, setQuoteErr] = useState<string | null>(null);
-  const [balance, setBalance] = useState<{ sol: number; tokens: bigint } | null>(null);
   const [phase, setPhase] = useState<Phase>({ s: "idle" });
-  const decimals = view.raw.config.tokenDecimal;
-  const owner = wallet.publicKey;
 
-  useEffect(() => {
-    if (!owner) return setBalance(null);
-    let live = true;
-    Promise.all([connection.getBalance(owner, "confirmed"), tokenBalance(connection, owner, view.mint)])
-      .then(([sol, tokens]) => live && setBalance({ sol: sol / 1e9, tokens }))
-      .catch(() => live && setBalance(null));
-    return () => {
-      live = false;
-    };
-  }, [owner, connection, view, phase.s]);
+  const curve: CurveState | undefined =
+    market.virtualNative != null && market.virtualTokens != null ? { virtualNative: market.virtualNative, virtualTokens: market.virtualTokens, realTokens: market.realTokens } : undefined;
 
   const amountIn = (() => {
-    const n = Number(amount);
-    if (!(n > 0) || !Number.isFinite(n)) return null;
-    const scale = side === "buy" ? 1e9 : 10 ** decimals;
-    return new BN(BigInt(Math.floor(n * scale)).toString());
+    if (side === "buy") return parseHypeInput(amount);
+    try {
+      const n = amount.trim();
+      if (!/^\d*(\.\d{0,18})?$/.test(n) || n === "" || n === ".") return null;
+      return parseUnits(n, DECIMALS);
+    } catch {
+      return null;
+    }
   })();
 
   useEffect(() => {
     setQuote(null);
     setQuoteErr(null);
-    if (!amountIn || view.migrated) return;
+    if (!amountIn || amountIn <= BigInt(0)) return;
     let live = true;
     const t = setTimeout(() => {
-      quoteSwap(connection, view, side, amountIn, slippage)
+      (side === "buy" ? quoteBuy(market.token, amountIn, curve) : quoteSell(market.token, amountIn, curve))
         .then((q) => live && setQuote(q))
         .catch((e) => live && setQuoteErr(errText(e)));
     }, 300);
@@ -61,45 +74,38 @@ export function TradePanel({ view, symbol, onTraded }: { view: PoolView; symbol:
       clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [amount, side, slippage, view, connection]);
+  }, [amount, side, market.token, market.virtualNative, market.virtualTokens]);
 
-  const outUi = quote ? Number(quote.outputAmount.toString()) / (side === "buy" ? 10 ** decimals : 1e9) : null;
-  const minUi = quote ? Number(quote.minimumAmountOut.toString()) / (side === "buy" ? 10 ** decimals : 1e9) : null;
-  const insufficient =
-    !!balance && !!amountIn && (side === "buy" ? Number(amount) > balance.sol - 0.005 : BigInt(amountIn.toString()) > balance.tokens);
+  const tokens = tokenBal.data ?? null;
+  const outText = quote ? (side === "buy" ? `${fmtNum(Number(formatUnits(quote.out, DECIMALS)))} ${symbol}` : `${fmtWei(quote.out, 6)} ${NATIVE_SYMBOL}`) : "—";
+  const minText = quote ? (side === "buy" ? `${fmtNum(Number(formatUnits(minOut(quote.out, slippage), DECIMALS)))} ${symbol}` : `${fmtWei(minOut(quote.out, slippage), 6)} ${NATIVE_SYMBOL}`) : "—";
+  const feeText = quote ? `${fmtWei(quote.platformFee + quote.creatorFee, 6)} ${NATIVE_SYMBOL}` : "—";
+  const insufficient = !!amountIn && (side === "buy" ? native.wei != null && amountIn > native.wei - GAS_BUFFER : tokens != null && amountIn > tokens);
   const busy = phase.s === "busy";
+  const closed = market.status === "survived" || market.status === "died";
 
   async function trade() {
-    if (!wallet.connected || !owner) return setVisible(true);
+    if (!connected) return open();
+    if (!CONTRACT_LIVE) return setPhase({ s: "soon" });
     if (!amountIn || !quote) return;
     try {
-      setPhase({ s: "busy", label: "Building…" });
-      const fresh = await quoteSwap(connection, view, side, amountIn, slippage);
-      const tx = side === "buy" ? await buildBuyTx(connection, owner, view.pool, amountIn, fresh.minimumAmountOut) : await buildSellTx(connection, owner, view.pool, amountIn, fresh.minimumAmountOut);
-      const sig = await signSendConfirm(connection, wallet, tx, [], (s) => setPhase({ s: "busy", label: s === "signing" ? "Approve in your wallet…" : s === "sending" ? "Sending…" : "Confirming…" }));
-      setPhase({ s: "done", sig });
+      const fresh = side === "buy" ? await quoteBuy(market.token, amountIn, curve) : await quoteSell(market.token, amountIn, curve);
+      const min = minOut(fresh.out, slippage);
+      const call = side === "buy" ? calls.buy(market.token, amountIn, min) : calls.sell(market.token, amountIn, min);
+      const { hash } = await send(call, (step, h) => setPhase({ s: "busy", step, hash: h }));
+      setPhase({ s: "done", hash });
       setAmount("");
+      void native.refetch();
+      void tokenBal.refetch();
       onTraded?.();
     } catch (e) {
       setPhase({ s: "error", msg: errText(e) });
     }
   }
 
-  if (view.migrated || view.complete) {
-    return (
-      <Panel kicker="Trade" title="Graduated">
-        <p className="text-sm text-bone-dim">
-          {view.migrated ? "The curve completed and liquidity moved to a Meteora DAMM v2 pool." : "The curve is complete; Meteora's migrator is moving liquidity to DAMM v2."} Trade it on Jupiter.
-        </p>
-        <a href={`https://jup.ag/swap/SOL-${view.mint.toBase58()}`} target="_blank" rel="noreferrer" className="mt-5 inline-flex h-12 items-center gap-2 rounded-sm bg-gold px-5 font-display font-bold text-ink hover:bg-gold-hot">
-          Open on Jupiter <ExternalLink className="h-4 w-4" aria-hidden />
-        </a>
-      </Panel>
-    );
-  }
-
   return (
     <Panel kicker="Trade on the curve">
+      {closed && <p className="mb-4 border-l-2 border-gold pl-3 text-sm text-bone-dim">The market has settled ({market.status}). The curve stays open for trading if the contract allows it.</p>}
       <div role="tablist" aria-label="Side" className="mb-5 grid grid-cols-2 gap-1 rounded-sm border border-line p-1">
         {(["buy", "sell"] as const).map((s) => (
           <button
@@ -119,14 +125,14 @@ export function TradePanel({ view, symbol, onTraded }: { view: PoolView; symbol:
         ))}
       </div>
       <Field
-        label={side === "buy" ? "You pay (SOL)" : `You sell (${symbol})`}
+        label={side === "buy" ? `You pay (${NATIVE_SYMBOL})` : `You sell (${symbol})`}
         htmlFor="t-amt"
-        hint={balance ? (side === "buy" ? `Balance ${fmtSol(balance.sol, 4)} SOL` : `Balance ${fmtNum(Number(balance.tokens) / 10 ** decimals)} ${symbol}`) : undefined}
+        hint={connected ? (side === "buy" ? (native.balance != null ? `Balance ${fmtHype(native.balance, 4)} ${NATIVE_SYMBOL}` : undefined) : tokens != null ? `Balance ${fmtNum(Number(formatUnits(tokens, DECIMALS)))} ${symbol}` : undefined) : undefined}
       >
         <div className="flex gap-2">
           <input id="t-amt" type="number" min={0} step="any" inputMode="decimal" className={`${inputCls} font-mono`} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.0" />
-          {side === "sell" && balance && balance.tokens > BigInt(0) && (
-            <button type="button" onClick={() => setAmount(String(Number(balance.tokens) / 10 ** decimals))} className="h-12 shrink-0 rounded-sm border border-line px-3 font-mono text-xs text-bone-dim hover:border-gold hover:text-gold">
+          {side === "sell" && tokens != null && tokens > BigInt(0) && (
+            <button type="button" onClick={() => setAmount(formatUnits(tokens, DECIMALS))} className="h-12 shrink-0 rounded-sm border border-line px-3 font-mono text-xs text-bone-dim hover:border-gold hover:text-gold">
               MAX
             </button>
           )}
@@ -143,29 +149,25 @@ export function TradePanel({ view, symbol, onTraded }: { view: PoolView; symbol:
         </div>
       </fieldset>
       <dl className="mt-5 space-y-2 border-t border-line pt-4 font-mono text-xs">
-        <div className="flex justify-between gap-3">
-          <dt className="uppercase tracking-[0.14em] text-bone-dim">You receive</dt>
-          <dd className="text-bone">{outUi != null ? (side === "buy" ? `${fmtNum(outUi)} ${symbol}` : `${fmtSol(outUi, 5)} SOL`) : "—"}</dd>
-        </div>
-        <div className="flex justify-between gap-3">
-          <dt className="uppercase tracking-[0.14em] text-bone-dim">Minimum</dt>
-          <dd className="text-bone">{minUi != null ? (side === "buy" ? `${fmtNum(minUi)} ${symbol}` : `${fmtSol(minUi, 5)} SOL`) : "—"}</dd>
-        </div>
+        <QRow k="You receive" v={outText} />
+        <QRow k="Minimum" v={minText} />
+        <QRow k="Fees" v={feeText} />
+        {quote?.source === "local" && <p className="text-[11px] text-bone-dim">Estimated from the curve formula; the contract quote replaces it when the RPC answers.</p>}
       </dl>
       {quoteErr && <p className="mt-3 text-xs text-blood-hot">Quote failed: {quoteErr}</p>}
       <button
         type="button"
         onClick={trade}
-        disabled={wallet.connected && (!quote || busy || insufficient)}
+        disabled={connected && CONTRACT_LIVE && (!quote || busy || insufficient)}
         className={`mt-5 inline-flex h-14 w-full items-center justify-center gap-2 rounded-sm px-6 font-display text-base font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold disabled:cursor-not-allowed disabled:opacity-40 ${side === "buy" ? "bg-gold text-ink hover:bg-gold-hot" : "bg-blood text-bone hover:bg-blood-hot"}`}
       >
-        {!wallet.connected ? (
+        {!connected ? (
           <>
             <Wallet className="h-4 w-4" aria-hidden /> Connect wallet to trade
           </>
         ) : busy ? (
           <>
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> {phase.label}
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> {stepLabel(phase.step)}
           </>
         ) : insufficient ? (
           "Insufficient balance"
@@ -173,12 +175,23 @@ export function TradePanel({ view, symbol, onTraded }: { view: PoolView; symbol:
           `${side === "buy" ? "Buy" : "Sell"} $${symbol}`
         )}
       </button>
+      {phase.s === "busy" && phase.hash && <p className="mt-3"><TxLink hash={phase.hash} label="Pending · view transaction" /></p>}
       {phase.s === "done" && (
-        <a href={solscanTx(phase.sig)} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1 font-mono text-xs text-gold hover:underline">
-          Confirmed · view on Solscan <ExternalLink className="h-3 w-3" aria-hidden />
-        </a>
+        <p className="mt-3 flex flex-wrap items-center gap-2 font-mono text-xs text-gold">
+          Confirmed. <TxLink hash={phase.hash} />
+        </p>
       )}
+      {phase.s === "soon" && <p role="status" className="mt-3 border-l-2 border-gold pl-3 text-sm text-bone-dim"><span className="font-semibold text-bone">Contract launching soon on Elysium.</span> Nothing was signed or sent.</p>}
       {phase.s === "error" && <p role="alert" className="mt-3 break-words border-l-2 border-blood-hot pl-3 text-sm text-bone">{phase.msg}</p>}
     </Panel>
+  );
+}
+
+function QRow({ k, v }: { k: string; v: string }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <dt className="uppercase tracking-[0.14em] text-bone-dim">{k}</dt>
+      <dd className="text-bone">{v}</dd>
+    </div>
   );
 }

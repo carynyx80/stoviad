@@ -1,6 +1,8 @@
 import pino from 'pino';
-import { loadConfig, VERSION } from './config.js';
+import { loadConfig, redactUrl, VERSION } from './config.js';
 import { createStore } from './store/index.js';
+import { createChain } from './chain.js';
+import { Indexer } from './indexer.js';
 import { buildServer } from './server.js';
 
 const log = pino({ level: process.env.LOG_LEVEL || 'info', base: { service: 'stovia-api', version: VERSION } });
@@ -13,12 +15,23 @@ try {
   process.exit(1);
 }
 
-const redactedRpc = cfg.rpcUrl.replace(/(api[-_]?key=)[^&]+/i, '$1***');
-log.info({ network: cfg.network, programId: cfg.programId, rpc: redactedRpc, rpcIsDefault: cfg.rpcIsDefault, db: cfg.databaseUrl ? 'postgres' : 'memory', webhookSecret: !!cfg.webhookSecret, cors: cfg.corsOrigins }, 'starting');
-if (!cfg.webhookSecret) log.warn('HELIUS_WEBHOOK_SECRET not set: /webhooks/helius will reject all requests');
+log.info({
+  chainId: cfg.chainId, network: cfg.chainName, stoviaAddress: cfg.stoviaAddress, deployBlock: cfg.deployBlock,
+  rpc: redactUrl(cfg.rpcUrl), rpcIsDefault: cfg.rpcIsDefault, confirmations: cfg.confirmations, pollMs: cfg.pollMs,
+  maxBlockRange: cfg.maxBlockRange, db: cfg.databaseUrl ? 'postgres' : 'memory', cors: cfg.corsOrigins,
+}, 'starting');
+if (!cfg.contractConfigured) log.warn('STOVIA_ADDRESS is the zero address: contract not deployed yet, API serves empty lists');
 
 const store = await createStore(cfg, log);
-const app = await buildServer({ cfg, store, logger: log });
+if (cfg.devSeed) {
+  const { fakeEvents } = await import('../scripts/fake-events.js');
+  const r = await store.recordEvents(fakeEvents());
+  log.warn({ ...r }, 'DEV_SEED=1: seeded fake events (never enable in production)');
+}
+const chain = createChain(cfg, log);
+let app;
+const indexer = new Indexer({ cfg, store, client: chain.client, log: log.child({ component: 'indexer' }), onData: () => app?.invalidateViews() });
+app = await buildServer({ cfg, store, chain, indexer, logger: log });
 
 let shuttingDown = false;
 async function shutdown(signal) {
@@ -28,6 +41,7 @@ async function shutdown(signal) {
   const force = setTimeout(() => { log.error('forced exit after 10s'); process.exit(1); }, 10_000);
   force.unref();
   try {
+    await indexer.stop();
     await app.close();
     await store.close();
     log.info('shutdown complete');
@@ -47,3 +61,7 @@ try {
   log.fatal({ err: err.message }, 'failed to listen');
   process.exit(1);
 }
+
+// The indexer never blocks the API: with no RPC it logs, backs off and retries.
+if (cfg.indexerEnabled) indexer.start().catch((err) => log.error({ err: err.message }, 'indexer failed to start'));
+else log.warn('INDEXER_ENABLED=0: indexer disabled, API serves the existing store only');

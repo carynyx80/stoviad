@@ -3,7 +3,10 @@
 import { motion, useScroll, useTransform } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import MagneticCTA from "./Magnetic";
-import PoweredByHelius from "@/components/brand/PoweredByHelius";
+import { BuiltOnElysium } from "@/components/brand/BuiltOnElysium";
+import config from "@/stovia.config.json";
+
+const SYM = config.chain.nativeSymbol;
 
 const START = 71 * 3600 + 59 * 60 + 41; // deterministic start for SSR
 
@@ -39,7 +42,7 @@ function SurvivalCard() {
       <div className="px-5 pt-5">
         <div className="flex items-baseline justify-between">
           <span className="font-display text-3xl font-extrabold tracking-tight">$MOTH</span>
-          <span className="font-mono text-xs text-gold">bond 25 SOL</span>
+          <span className="font-mono text-xs text-gold">bond 25 {SYM}</span>
         </div>
         <p className="mt-1 font-serif italic text-bone-dim text-lg">must outlive the clock.</p>
       </div>
@@ -73,18 +76,18 @@ function SurvivalCard() {
         <div className="border-r border-line p-4">
           <div className="font-mono text-[10px] tracking-[0.25em] text-gold">YES / SURVIVES</div>
           <div className="mt-1 font-mono text-xl text-bone">
-            <span className="st-redact w-16" /><span className="text-bone-dim"> SOL</span>
+            <span className="st-redact w-16" /><span className="text-bone-dim"> {SYM}</span>
           </div>
         </div>
         <div className="p-4">
           <div className="font-mono text-[10px] tracking-[0.25em] text-blood-hot">NO / DIES</div>
           <div className="mt-1 font-mono text-xl text-bone">
-            <span className="st-redact w-12" /><span className="text-bone-dim"> SOL</span>
+            <span className="st-redact w-12" /><span className="text-bone-dim"> {SYM}</span>
           </div>
         </div>
       </div>
       <div className="border-t border-line px-4 py-2.5 font-mono text-[10px] tracking-[0.2em] text-bone-dim">
-        AMOUNTS SEALED &middot; HELIUS PRIVACY RINGS
+        SIDES SEALED &middot; COMMIT-REVEAL
       </div>
     </motion.div>
   );
@@ -121,7 +124,7 @@ export default function Hero() {
           <span className="text-gold">&#9632; SURVIVAL MARKETS</span>
           <span>EVERY TOKEN</span>
           <span className="hidden sm:inline">EVERY BET SEALED</span>
-          <span className="hidden md:inline">SOLANA MAINNET</span>
+          <span className="hidden md:inline">BUILT ON ELYSIUM</span>
         </div>
 
         <div className="mt-8 grid gap-12 lg:grid-cols-12 lg:gap-8 items-end">
@@ -154,7 +157,7 @@ export default function Hero() {
               className="mt-8 grid gap-8 sm:grid-cols-[1fr_auto] sm:items-end max-w-[880px]"
             >
               <p className="max-w-[460px] text-lg sm:text-xl leading-snug text-bone-dim">
-                The Solana launchpad where every coin is born with a sealed survival market.{" "}
+                The Elysium launchpad where every coin is born with a sealed survival market.{" "}
                 <span className="text-bone">Bet YES it lives. Bet NO it dies.</span>{" "}
                 <span className="font-serif italic text-gold text-[1.15em]">Get paid when you get rugged.</span>
               </p>
@@ -166,7 +169,7 @@ export default function Hero() {
               transition={{ delay: 0.95, duration: 0.7 }}
               className="mt-8"
             >
-              <PoweredByHelius />
+              <BuiltOnElysium />
             </motion.div>
           </div>
 

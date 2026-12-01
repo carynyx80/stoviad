@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LAMPORTS } from "./resolver";
 
 export type Load<T> = { status: "loading" } | { status: "ready"; data: T } | { status: "error"; message: string };
 
@@ -9,7 +8,7 @@ export type Load<T> = { status: "loading" } | { status: "ready"; data: T } | { s
  * Client-only fetch with optional polling. First render is always "loading" (SSR-safe).
  * Errors are kept in state, never logged. A failed refresh keeps the last good data.
  */
-export function useResolver<T>(loader: (() => Promise<T>) | null, deps: unknown[] = [], pollMs = 0): Load<T> & { reload: () => void } {
+export function useLoader<T>(loader: (() => Promise<T>) | null, deps: unknown[] = [], pollMs = 0): Load<T> & { reload: () => void } {
   const [state, setState] = useState<Load<T>>({ status: "loading" });
   const [tick, setTick] = useState(0);
   const ref = useRef(loader);
@@ -57,24 +56,4 @@ export function fmtCountdown(targetMs: number | null, now: number | null): strin
   if (d > 0) return `${d}d ${h}h`;
   if (h > 0) return `${h}h ${m}m`;
   return `${m}m ${String(s).padStart(2, "0")}s`;
-}
-
-/** Lamports -> "1.2345" (exact digits, no float drift for display). */
-export function fmtLamports(l: bigint | null | undefined, digits = 4): string {
-  if (l == null) return "—";
-  const neg = l < BigInt(0);
-  const abs = neg ? -l : l;
-  const L = BigInt(LAMPORTS);
-  const whole = abs / L;
-  const frac = (abs % L).toString().padStart(9, "0").slice(0, digits).replace(/0+$/, "");
-  const w = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return `${neg ? "-" : ""}${w}${frac ? `.${frac}` : ""}`;
-}
-
-/** Exact lamports from a decimal SOL string; null if invalid. */
-export function parseSolInput(input: string): bigint | null {
-  const s = input.trim().replace(",", ".");
-  if (!/^\d{0,9}(\.\d{0,9})?$/.test(s) || s === "" || s === ".") return null;
-  const [whole, frac = ""] = s.split(".");
-  return BigInt(whole || "0") * BigInt(LAMPORTS) + BigInt((frac + "000000000").slice(0, 9));
 }

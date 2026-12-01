@@ -2,24 +2,24 @@
 
 ## Bio options (X limit: 160 characters)
 
-1. (127 chars)
+1. (98 chars)
 
-   Bet on what survives. The Solana launchpad where every token carries a sealed survival market. Powered by Helius Privacy Rings.
+   Bet on what survives. The launchpad on Elysium where every token carries a sealed survival market.
 
-2. (127 chars)
+2. (107 chars)
 
-   Every token gets a verdict. Bet YES it lives, NO it dies. Sealed bets, private stakes. Powered by Helius Privacy Rings · Solana
+   Every token gets a verdict. Bet YES it lives, NO it dies. Sealed sides, on-chain custody. Built on Elysium.
 
-3. (105 chars)
+3. (83 chars)
 
-   Launch. Seal. Survive. Solana memecoins with a built-in survival market. Powered by Helius Privacy Rings.
+   Launch. Seal. Survive. Memecoins with a built-in survival market. Built on Elysium.
 
 ## Profile fields
 
 - Name: Stovia
 - Handle idea: @stoviaxyz
 - Website: https://www.stovia.xyz
-- Location: Solana mainnet
+- Location: Elysium
 
 ## Files
 
@@ -33,3 +33,11 @@
 | stovia-mark-on-black.svg / stovia-mark-on-black-1024.png | Mark on black |
 
 Colors: black #050403, deep red #8e0b0b, red #c4161c. Font: Instrument Serif (SIL Open Font License, see src/fonts).
+
+## Re-rendering the PNGs
+
+The PNGs are screenshots of the HTML in `src/` (Chromium via Playwright, at device scale 1 and 2): `banner.html` → x-banner, `launch.html` → launch, `comeback.html` → comeback, `lockup.html` → logo lockup (2x), `profile.html` → profile.
+
+```bash
+node render.cjs          # needs the `playwright` package and a Chromium
+```

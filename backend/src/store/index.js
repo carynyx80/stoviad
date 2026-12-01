@@ -1,146 +1,112 @@
 // Storage: Postgres when DATABASE_URL is set, otherwise in-memory.
 // Both expose the same interface:
 //   init(), close(), kind
-//   recordTransaction(tx) -> { inserted }   (idempotent on signature)
+//   recordEvents(events, cursor?) -> { inserted, duplicates }   (idempotent on (txHash, logIndex);
+//                                     cursor, if given, is saved atomically with the events)
+//   getCursor() -> { block, hash } | null      setCursor({ block, hash })
+//   deleteFromBlock(n) -> removed               (reorg rollback: drops events with block >= n)
 //   snapshot() -> { launches, trades, bets, settlements, claims }
-//   counts() -> { transactions, events, undecoded }
+//   counts() -> { events, byName }
+// Addresses are checksummed 0x strings, amounts are decimal wei strings, ts are unix seconds.
 import pg from 'pg';
-import { marketPda } from '../anchor.js';
+import { eventKey, toTypedRow } from '../events.js';
 
-// Typed tables and the event names that feed them.
-const TYPED = {
-  LaunchCreated: 'launches',
-  Trade: 'trades',
-  BetCommitted: 'bets',
-  BetRevealed: 'bets',
-  MarketSettled: 'settlements',
-  Claimed: 'claims',
-};
-
-/** Convert a decoded event into a typed row (shared by both stores). */
-export function toTypedRow(tx, ev, programId) {
-  const d = ev.data;
-  const ts = d.timestamp || tx.timestamp || Math.floor(Date.now() / 1000);
-  const base = { signature: tx.signature, idx: ev.idx, slot: tx.slot ?? null, ts };
-  switch (ev.name) {
-    case 'LaunchCreated':
-      return {
-        ...base, launch: d.launch, mint: d.mint, creator: d.creator, market: marketPda(d.launch, programId),
-        name: d.name, symbol: d.symbol, uri: d.uri, bond_lamports: d.bondLamports, target_mcap: d.targetMcapLamports,
-        deadline: d.deadlineTs || null, reveal_end: d.revealEndTs || null,
-      };
-    case 'Trade':
-      return {
-        ...base, launch: d.launch, mint: d.mint, trader: d.trader, is_buy: !!d.isBuy, sol_amount: d.solAmount,
-        token_amount: d.tokenAmount, mcap_lamports: d.mcapLamports,
-      };
-    case 'BetCommitted':
-      return { ...base, kind: 'commit', market: d.market, bettor: d.bettor, commitment: d.commitment, side: null, amount: d.amount };
-    case 'BetRevealed':
-      return { ...base, kind: 'reveal', market: d.market, bettor: d.bettor, commitment: null, side: d.side, amount: d.amount };
-    case 'MarketSettled':
-      return {
-        ...base, market: d.market, launch: d.launch, survived: !!d.survived, twap_mcap: d.twapMcap, target_mcap: d.targetMcap,
-        yes_pool: d.yesPool, no_pool: d.noPool, bonus_pool: d.bonusPool, unrevealed: d.unrevealed,
-      };
-    case 'Claimed':
-      return { ...base, market: d.market, launch: d.launch, claimant: d.recipient, kind: d.kind, amount: d.amount };
-    default:
-      return null;
-  }
-}
+const TABLES = ['launches', 'trades', 'bets', 'settlements', 'claims'];
 
 // ---------------------------------------------------------------- memory
 export class MemoryStore {
   kind = 'memory';
-  constructor(programId) {
-    this.programId = programId;
-    this.txs = new Map();
-    this.events = [];
-    this.tables = { launches: [], trades: [], bets: [], settlements: [], claims: [] };
+  constructor() {
+    this.events = new Map();
+    this.tables = Object.fromEntries(TABLES.map((t) => [t, []]));
+    this.cursor = null;
   }
   async init() {}
   async close() {}
-  async recordTransaction(tx) {
-    if (this.txs.has(tx.signature)) return { inserted: false };
-    this.txs.set(tx.signature, { signature: tx.signature, slot: tx.slot, timestamp: tx.timestamp, payload: tx.payload, receivedAt: Date.now() });
-    for (const ev of tx.events) {
-      this.events.push({ signature: tx.signature, idx: ev.idx, name: ev.name, decoded: ev.decoded, data: ev.data, raw: ev.raw });
-      if (ev.decoded && TYPED[ev.name]) {
-        const row = toTypedRow(tx, ev, this.programId);
-        if (row) this.tables[TYPED[ev.name]].push(row);
-      }
+  async recordEvents(events, cursor) {
+    let inserted = 0, duplicates = 0;
+    for (const ev of events) {
+      const key = eventKey(ev);
+      if (this.events.has(key)) { duplicates++; continue; }
+      this.events.set(key, ev);
+      const typed = toTypedRow(ev);
+      if (typed) this.tables[typed.table].push(typed.row);
+      inserted++;
     }
-    // Bound memory: keep the newest 50k raw payloads.
-    if (this.txs.size > 50_000) this.txs.delete(this.txs.keys().next().value);
-    return { inserted: true };
+    if (cursor) this.cursor = { ...cursor };
+    return { inserted, duplicates };
+  }
+  async getCursor() { return this.cursor ? { ...this.cursor } : null; }
+  async setCursor(cursor) { this.cursor = cursor ? { ...cursor } : null; }
+  async deleteFromBlock(n) {
+    let removed = 0;
+    for (const [k, ev] of this.events) if (ev.blockNumber >= n) { this.events.delete(k); removed++; }
+    for (const t of TABLES) this.tables[t] = this.tables[t].filter((r) => r.block_number < n);
+    return removed;
   }
   async snapshot() {
-    const t = this.tables;
-    return { launches: [...t.launches], trades: [...t.trades], bets: [...t.bets], settlements: [...t.settlements], claims: [...t.claims] };
+    return Object.fromEntries(TABLES.map((t) => [t, [...this.tables[t]]]));
   }
   async counts() {
-    return { transactions: this.txs.size, events: this.events.length, undecoded: this.events.filter((e) => !e.decoded).length };
+    const byName = {};
+    for (const ev of this.events.values()) byName[ev.name] = (byName[ev.name] || 0) + 1;
+    return { events: this.events.size, byName };
   }
 }
 
 // ---------------------------------------------------------------- postgres
+// Tables are prefixed stv_ so they never collide with the legacy pre-port tables.
+const PK = 'tx_hash TEXT NOT NULL, log_index INT NOT NULL, block_number BIGINT NOT NULL, ts BIGINT NOT NULL';
+const W = 'NUMERIC(78,0)';
 const SCHEMA = `
-CREATE TABLE IF NOT EXISTS raw_transactions (
-  signature TEXT PRIMARY KEY,
-  slot BIGINT,
-  block_time BIGINT,
-  payload JSONB NOT NULL,
-  received_at TIMESTAMPTZ NOT NULL DEFAULT now()
+CREATE TABLE IF NOT EXISTS stv_indexer_state (key TEXT PRIMARY KEY, value JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS stv_events (
+  tx_hash TEXT NOT NULL, log_index INT NOT NULL, block_number BIGINT NOT NULL, block_hash TEXT, ts BIGINT,
+  name TEXT NOT NULL, args JSONB NOT NULL, inserted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (tx_hash, log_index)
 );
-CREATE TABLE IF NOT EXISTS events (
-  signature TEXT NOT NULL REFERENCES raw_transactions(signature) ON DELETE CASCADE,
-  idx INT NOT NULL,
-  name TEXT,
-  decoded BOOLEAN NOT NULL DEFAULT false,
-  data JSONB,
-  raw TEXT NOT NULL,
-  PRIMARY KEY (signature, idx)
-);
-CREATE TABLE IF NOT EXISTS launches (
-  signature TEXT NOT NULL, idx INT NOT NULL, slot BIGINT, ts BIGINT NOT NULL,
-  launch TEXT NOT NULL, mint TEXT NOT NULL, creator TEXT NOT NULL, market TEXT, name TEXT, symbol TEXT, uri TEXT,
-  bond_lamports NUMERIC, target_mcap NUMERIC, deadline BIGINT, reveal_end BIGINT,
-  PRIMARY KEY (signature, idx)
-);
-CREATE INDEX IF NOT EXISTS launches_mint_idx ON launches(mint);
-CREATE INDEX IF NOT EXISTS launches_creator_idx ON launches(creator);
-CREATE TABLE IF NOT EXISTS trades (
-  signature TEXT NOT NULL, idx INT NOT NULL, slot BIGINT, ts BIGINT NOT NULL,
-  launch TEXT, mint TEXT NOT NULL, trader TEXT NOT NULL, is_buy BOOLEAN NOT NULL, sol_amount NUMERIC NOT NULL, token_amount NUMERIC NOT NULL, mcap_lamports NUMERIC,
-  PRIMARY KEY (signature, idx)
-);
-CREATE INDEX IF NOT EXISTS trades_mint_idx ON trades(mint);
-CREATE TABLE IF NOT EXISTS bets (
-  signature TEXT NOT NULL, idx INT NOT NULL, slot BIGINT, ts BIGINT NOT NULL,
-  kind TEXT NOT NULL, market TEXT NOT NULL, bettor TEXT NOT NULL, commitment TEXT, side SMALLINT, amount NUMERIC NOT NULL,
-  PRIMARY KEY (signature, idx)
-);
-CREATE INDEX IF NOT EXISTS bets_market_idx ON bets(market);
-CREATE TABLE IF NOT EXISTS settlements (
-  signature TEXT NOT NULL, idx INT NOT NULL, slot BIGINT, ts BIGINT NOT NULL,
-  market TEXT NOT NULL, launch TEXT, survived BOOLEAN NOT NULL, twap_mcap NUMERIC, target_mcap NUMERIC,
-  yes_pool NUMERIC, no_pool NUMERIC, bonus_pool NUMERIC, unrevealed NUMERIC,
-  PRIMARY KEY (signature, idx)
-);
-CREATE TABLE IF NOT EXISTS claims (
-  signature TEXT NOT NULL, idx INT NOT NULL, slot BIGINT, ts BIGINT NOT NULL,
-  market TEXT NOT NULL, launch TEXT, claimant TEXT NOT NULL, kind TEXT, amount NUMERIC NOT NULL,
-  PRIMARY KEY (signature, idx)
-);
+CREATE INDEX IF NOT EXISTS stv_events_block_idx ON stv_events(block_number);
+CREATE TABLE IF NOT EXISTS stv_launches (${PK},
+  token TEXT NOT NULL, creator TEXT NOT NULL, name TEXT, symbol TEXT, uri TEXT, target_mcap ${W},
+  launch_ts BIGINT, deadline BIGINT, reveal_end BIGINT, bond ${W}, platform_fee ${W},
+  PRIMARY KEY (tx_hash, log_index));
+CREATE INDEX IF NOT EXISTS stv_launches_token_idx ON stv_launches(token);
+CREATE INDEX IF NOT EXISTS stv_launches_creator_idx ON stv_launches(creator);
+CREATE TABLE IF NOT EXISTS stv_trades (${PK},
+  token TEXT NOT NULL, trader TEXT NOT NULL, is_buy BOOLEAN NOT NULL, native_amount ${W} NOT NULL, token_amount ${W} NOT NULL,
+  platform_fee ${W}, creator_fee ${W}, virtual_native ${W}, virtual_tokens ${W}, mcap ${W},
+  PRIMARY KEY (tx_hash, log_index));
+CREATE INDEX IF NOT EXISTS stv_trades_token_idx ON stv_trades(token);
+CREATE TABLE IF NOT EXISTS stv_bets (${PK},
+  kind TEXT NOT NULL, token TEXT NOT NULL, bettor TEXT NOT NULL, commitment TEXT, side SMALLINT, amount ${W} NOT NULL,
+  PRIMARY KEY (tx_hash, log_index));
+CREATE INDEX IF NOT EXISTS stv_bets_token_idx ON stv_bets(token);
+CREATE INDEX IF NOT EXISTS stv_bets_bettor_idx ON stv_bets(bettor);
+CREATE TABLE IF NOT EXISTS stv_settlements (${PK},
+  token TEXT NOT NULL, survived BOOLEAN NOT NULL, twap_mcap ${W}, target_mcap ${W},
+  survive_pool ${W}, die_pool ${W}, bonus_pool ${W}, unrevealed ${W},
+  PRIMARY KEY (tx_hash, log_index));
+CREATE TABLE IF NOT EXISTS stv_claims (${PK},
+  token TEXT NOT NULL, recipient TEXT NOT NULL, kind SMALLINT NOT NULL, amount ${W} NOT NULL,
+  PRIMARY KEY (tx_hash, log_index));
+CREATE INDEX IF NOT EXISTS stv_claims_recipient_idx ON stv_claims(recipient);
 `;
 
 const SNAPSHOT_LIMIT = 20_000;
+const NUMERIC_INT = ['ts', 'block_number', 'log_index', 'launch_ts', 'deadline', 'reveal_end', 'side', 'kind'];
+const WEI = ['target_mcap', 'bond', 'platform_fee', 'native_amount', 'token_amount', 'creator_fee', 'virtual_native', 'virtual_tokens', 'mcap', 'amount', 'twap_mcap', 'survive_pool', 'die_pool', 'bonus_pool', 'unrevealed'];
+
+// pg returns BIGINT/NUMERIC as strings; small ints become numbers, wei stays a string.
+export function normRow(r) {
+  const out = { ...r };
+  for (const k of NUMERIC_INT) if (out[k] != null) out[k] = Number(out[k]);
+  for (const k of WEI) if (out[k] != null) out[k] = String(out[k]);
+  return out;
+}
 
 export class PostgresStore {
   kind = 'postgres';
-  constructor(url, log, programId) {
-    this.programId = programId;
+  constructor(url, log) {
     const ssl = /sslmode=disable/.test(url) || /localhost|127\.0\.0\.1|\.railway\.internal/.test(url) ? false : { rejectUnauthorized: false };
     this.pool = new pg.Pool({ connectionString: url, ssl, max: 10, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 10_000 });
     this.pool.on('error', (err) => log?.error({ err }, 'pg pool error'));
@@ -148,32 +114,60 @@ export class PostgresStore {
   async init() { await this.pool.query(SCHEMA); }
   async close() { await this.pool.end(); }
 
-  async recordTransaction(tx) {
+  async recordEvents(events, cursor) {
     const client = await this.pool.connect();
+    let inserted = 0, duplicates = 0;
     try {
       await client.query('BEGIN');
-      const ins = await client.query(
-        'INSERT INTO raw_transactions(signature, slot, block_time, payload) VALUES ($1,$2,$3,$4) ON CONFLICT (signature) DO NOTHING',
-        [tx.signature, tx.slot ?? null, tx.timestamp ?? null, JSON.stringify(tx.payload)],
-      );
-      if (ins.rowCount === 0) { await client.query('ROLLBACK'); return { inserted: false }; }
-      for (const ev of tx.events) {
-        await client.query(
-          'INSERT INTO events(signature, idx, name, decoded, data, raw) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING',
-          [tx.signature, ev.idx, ev.name, ev.decoded, ev.data ? JSON.stringify(ev.data) : null, ev.raw],
+      for (const ev of events) {
+        const ins = await client.query(
+          'INSERT INTO stv_events(tx_hash, log_index, block_number, block_hash, ts, name, args) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING',
+          [ev.txHash, ev.logIndex, ev.blockNumber, ev.blockHash, ev.ts, ev.name, JSON.stringify(ev.args)],
         );
-        const table = ev.decoded ? TYPED[ev.name] : null;
-        const row = table ? toTypedRow(tx, ev, this.programId) : null;
-        if (row) {
-          const cols = Object.keys(row);
+        if (ins.rowCount === 0) { duplicates++; continue; }
+        inserted++;
+        const typed = toTypedRow(ev);
+        if (typed) {
+          const cols = Object.keys(typed.row);
           await client.query(
-            `INSERT INTO ${table}(${cols.join(',')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(',')}) ON CONFLICT DO NOTHING`,
-            cols.map((c) => row[c]),
+            `INSERT INTO stv_${typed.table}(${cols.join(',')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(',')}) ON CONFLICT DO NOTHING`,
+            cols.map((c) => typed.row[c]),
           );
         }
       }
+      if (cursor) await this.#saveCursor(client, cursor);
       await client.query('COMMIT');
-      return { inserted: true };
+      return { inserted, duplicates };
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  #saveCursor(q, cursor) {
+    return q.query(
+      `INSERT INTO stv_indexer_state(key, value) VALUES ('cursor', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+      [JSON.stringify(cursor)],
+    );
+  }
+  async getCursor() {
+    const r = await this.pool.query(`SELECT value FROM stv_indexer_state WHERE key = 'cursor'`);
+    return r.rows[0]?.value ?? null;
+  }
+  async setCursor(cursor) {
+    if (!cursor) { await this.pool.query(`DELETE FROM stv_indexer_state WHERE key = 'cursor'`); return; }
+    await this.#saveCursor(this.pool, cursor);
+  }
+  async deleteFromBlock(n) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const r = await client.query('DELETE FROM stv_events WHERE block_number >= $1', [n]);
+      for (const t of TABLES) await client.query(`DELETE FROM stv_${t} WHERE block_number >= $1`, [n]);
+      await client.query('COMMIT');
+      return r.rowCount;
     } catch (err) {
       await client.query('ROLLBACK').catch(() => {});
       throw err;
@@ -183,34 +177,24 @@ export class PostgresStore {
   }
 
   async snapshot() {
-    const q = (t) => this.pool.query(`SELECT * FROM ${t} ORDER BY ts DESC LIMIT ${SNAPSHOT_LIMIT}`).then((r) => r.rows.map(normRow));
-    const [launches, trades, bets, settlements, claims] = await Promise.all(['launches', 'trades', 'bets', 'settlements', 'claims'].map(q));
-    return { launches, trades, bets, settlements, claims };
+    const q = (t) => this.pool.query(`SELECT * FROM stv_${t} ORDER BY block_number DESC, log_index DESC LIMIT ${SNAPSHOT_LIMIT}`).then((r) => r.rows.map(normRow));
+    const rows = await Promise.all(TABLES.map(q));
+    return Object.fromEntries(TABLES.map((t, i) => [t, rows[i]]));
   }
 
   async counts() {
-    const r = await this.pool.query(`SELECT
-      (SELECT count(*) FROM raw_transactions)::int AS transactions,
-      (SELECT count(*) FROM events)::int AS events,
-      (SELECT count(*) FROM events WHERE NOT decoded)::int AS undecoded`);
-    return r.rows[0];
+    const r = await this.pool.query('SELECT name, count(*)::int AS n FROM stv_events GROUP BY name');
+    const byName = Object.fromEntries(r.rows.map((x) => [x.name, x.n]));
+    return { events: Object.values(byName).reduce((a, b) => a + b, 0), byName };
   }
-}
-
-// pg returns BIGINT/NUMERIC as strings; normalise numeric-ish columns used as numbers.
-function normRow(r) {
-  const out = { ...r };
-  for (const k of ['ts', 'slot', 'deadline', 'reveal_end', 'idx', 'side']) if (out[k] != null) out[k] = Number(out[k]);
-  for (const k of ['sol_amount', 'token_amount', 'amount', 'mcap_lamports', 'bond_lamports', 'target_mcap', 'twap_mcap', 'yes_pool', 'no_pool', 'bonus_pool', 'unrevealed']) if (out[k] != null) out[k] = String(out[k]);
-  return out;
 }
 
 export async function createStore(cfg, log) {
   if (!cfg.databaseUrl) {
-    log.info('DATABASE_URL not set; using in-memory store (data is lost on restart)');
-    return new MemoryStore(cfg.programId);
+    log.info('DATABASE_URL not set; using in-memory store (data is lost on restart, the indexer re-syncs from DEPLOY_BLOCK)');
+    return new MemoryStore();
   }
-  const store = new PostgresStore(cfg.databaseUrl, log, cfg.programId);
+  const store = new PostgresStore(cfg.databaseUrl, log);
   try {
     await store.init();
     log.info('postgres store ready (tables ensured)');
@@ -218,6 +202,6 @@ export async function createStore(cfg, log) {
   } catch (err) {
     log.error({ err: err.message }, 'postgres init failed; falling back to in-memory store');
     await store.close().catch(() => {});
-    return new MemoryStore(cfg.programId);
+    return new MemoryStore();
   }
 }

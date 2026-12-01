@@ -1,72 +1,85 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
-import { useConnection, useWallet } from "@solana/wallet-adapter-react";
-import { useWalletModal } from "@solana/wallet-adapter-react-ui";
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { getAddress, isAddress, type Address, type Hex } from "viem";
+import { useAccount, useReadContract } from "wagmi";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, Download, ExternalLink, EyeOff, FileUp, KeyRound, LineChart, Loader2, ShieldCheck, TriangleAlert, Unlock, Wallet, Trophy } from "lucide-react";
-import { getMarket, getMarkets, getMarketShieldedAddress, claimStake, commitBet, revealBet, buildClaim, claimSubmitted, marketPhase, winningSide, type ResolverMarket, ResolverError } from "@/lib/markets/resolver";
-import { commitMessage, revealMessage, claimMessage, randomSaltHex, sideCommitment, stakeCommitment, signText, type Side } from "@/lib/markets/crypto";
+import { Check, Download, Eye, FileUp, Gavel, KeyRound, LineChart, Loader2, Lock, ShieldCheck, TriangleAlert, Trophy, Unlock, Wallet } from "lucide-react";
+import { stoviaAbi } from "@/lib/abi";
+import { getMarket, getMarkets, marketPhase, sameAddr, type StoviaMarket } from "@/lib/markets/data";
+import { betCommitment, normalizeSalt, randomSalt, SIDE_LABEL, type Side } from "@/lib/markets/crypto";
 import { atLeast, downloadReceipt, loadReceipt, readReceiptFile, saveReceipt, updateReceipt, type BetReceipt, type Stage } from "@/lib/markets/receipts";
-import { fmtCountdown, fmtLamports, parseSolInput, useResolver } from "@/lib/markets/hooks";
-import { errMessage, signAndSend, solscanTx } from "@/lib/markets/wallet-tx";
+import { fmtCountdown, useLoader } from "@/lib/markets/hooks";
+import { calls } from "@/lib/markets/actions";
+import { errText, stepLabel, txHashOf, useStoviaTx, type StoviaCall } from "@/lib/tx";
 import { useNow } from "@/lib/useApi";
-import { shortAddr } from "@/lib/format";
-import { STOVIA } from "@/lib/config";
+import { fmtWei, parseHypeInput, shortAddr } from "@/lib/format";
+import { CHAIN_ID, CONTRACT_LIVE, elysium, NATIVE_SYMBOL, STOVIA_ADDRESS } from "@/lib/config";
+import { useConnectModal } from "@/components/wallet/ConnectModal";
+import { TxLink } from "@/components/wallet/TxButton";
 import { Field, Panel, inputCls } from "./ui";
 import { McapBar, PhaseChip, phaseClock } from "./MarketsList";
 
-type StakeMod = typeof import("@/lib/markets/stake");
-type Identity = import("@/lib/markets/stake").ShieldedIdentity;
-const loadStake = (): Promise<StakeMod> => import("@/lib/markets/stake");
-
 const QUICK = ["0.1", "0.5", "1", "5"];
+const ZERO_HASH = `0x${"0".repeat(64)}` as Hex;
 
-type Run = { busy: boolean; label?: string; error?: string; info?: string; signature?: string };
+type Run = { busy: boolean; label?: string; error?: string; info?: string; hash?: Hex };
 
 export function BetForm() {
-  const { connection } = useConnection();
-  const wallet = useWallet();
-  const { publicKey, signMessage } = wallet;
-  const { setVisible } = useWalletModal();
+  const { address: addr } = useAccount();
+  const { open } = useConnectModal();
+  const send = useStoviaTx();
   const now = useNow(1000);
-  const addr = publicKey?.toBase58() ?? null;
 
-  const markets = useResolver<ResolverMarket[]>(getMarkets, [], 60_000);
+  const markets = useLoader<StoviaMarket[]>(getMarkets, [], 60_000);
   const [marketId, setMarketId] = useState("");
-  const detail = useResolver<ResolverMarket>(marketId ? () => getMarket(marketId) : null, [marketId], 20_000);
+  const token: Address | null = isAddress(marketId, { strict: false }) ? getAddress(marketId) : null;
+  const detail = useLoader<StoviaMarket>(token ? () => getMarket(token) : null, [token], 20_000);
+
+  const chainBet = useReadContract({
+    address: STOVIA_ADDRESS,
+    abi: stoviaAbi,
+    functionName: "getBet",
+    args: token && addr ? [token, addr] : undefined,
+    chainId: elysium.id,
+    query: { enabled: CONTRACT_LIVE && !!token && !!addr, refetchInterval: 20_000 },
+  });
+  const payout = useReadContract({
+    address: STOVIA_ADDRESS,
+    abi: stoviaAbi,
+    functionName: "payoutOf",
+    args: token && addr ? [token, addr] : undefined,
+    chainId: elysium.id,
+    query: { enabled: CONTRACT_LIVE && !!token && !!addr, refetchInterval: 20_000 },
+  });
 
   const [side, setSide] = useState<Side | null>(null);
   const [amount, setAmount] = useState("");
   const [receipt, setReceipt] = useState<BetReceipt | null>(null);
   const [run, setRun] = useState<Run>({ busy: false });
-  const [shortfall, setShortfall] = useState<bigint | null>(null);
-  const [shieldedBal, setShieldedBal] = useState<bigint | null>(null);
-  const identity = useRef<{ owner: string; id: Identity } | null>(null);
+  const [manualSide, setManualSide] = useState<Side | null>(null);
+  const [manualSalt, setManualSalt] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const imported = useRef<BetReceipt | null>(null);
 
   useEffect(() => {
     try {
-      const m = new URLSearchParams(window.location.search).get("market");
-      if (m && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(m)) setMarketId(m);
+      const q = new URLSearchParams(window.location.search).get("market");
+      if (q && isAddress(q, { strict: false })) setMarketId(getAddress(q));
     } catch {
       /* ignore */
     }
   }, []);
 
-  // Load the local receipt for wallet+market; forget the shielded identity on wallet change.
+  // Load the local receipt for wallet+market.
   useEffect(() => {
-    const mem = imported.current && imported.current.wallet === addr && imported.current.market === marketId ? imported.current : null;
-    setReceipt(addr && marketId ? loadReceipt(addr, marketId) ?? mem : null);
+    const mem = imported.current && token && sameAddr(imported.current.wallet, addr) && sameAddr(imported.current.token, token) ? imported.current : null;
+    setReceipt(addr && token ? loadReceipt(addr, token) ?? mem : null);
     setRun({ busy: false });
-    setShortfall(null);
-    if (identity.current && identity.current.owner !== addr) {
-      identity.current = null;
-      setShieldedBal(null);
-    }
-  }, [addr, marketId]);
+    setManualSalt("");
+    setManualSide(null);
+  }, [addr, token]);
 
   const selectMarket = (id: string) => {
     setMarketId(id);
@@ -80,206 +93,106 @@ export function BetForm() {
     }
   };
 
-  const m = detail.status === "ready" && detail.data.market === marketId ? detail.data : null;
+  const m = detail.status === "ready" && token && sameAddr(detail.data.token, token) ? detail.data : null;
   const phase = m ? marketPhase(m, now) : null;
   const list = markets.status === "ready" ? markets.data : [];
   const openList = list.filter((x) => marketPhase(x, now) === "open");
+  const bet = chainBet.data;
+  const hasChainBet = !!bet && bet.commitment !== ZERO_HASH;
+
+  // Reconcile the local receipt with the chain (chain is authoritative).
+  useEffect(() => {
+    if (!receipt || !bet || !hasChainBet) return;
+    let next: Stage = receipt.stage;
+    if (receipt.stage === "draft" && bet.commitment.toLowerCase() === receipt.commitment.toLowerCase()) next = "committed";
+    if (bet.revealed && !atLeast(next, "revealed")) next = "revealed";
+    if (bet.claimed) next = "paid";
+    if (next !== receipt.stage) setReceipt(updateReceipt(receipt, { stage: next }));
+  }, [receipt, bet, hasChainBet]);
+
+  const refresh = () => {
+    void chainBet.refetch();
+    void payout.refetch();
+    detail.reload();
+  };
+
+  async function exec(call: StoviaCall, label: string): Promise<Hex | null> {
+    try {
+      const { hash } = await send(call, (step, h) => setRun({ busy: true, label: `${label} · ${stepLabel(step)}`, hash: h }));
+      return hash;
+    } catch (e) {
+      setRun({ busy: false, error: errText(e), hash: txHashOf(e) });
+      return null;
+    }
+  }
 
   /* ---------------- flow steps ---------------- */
 
-  const getIdentity = useCallback(async (stake: StakeMod): Promise<Identity> => {
-    if (!publicKey || !signMessage) throw new Error("This wallet can't sign messages. Use Phantom or Solflare with a software key.");
-    if (identity.current?.owner === publicKey.toBase58()) return identity.current.id;
-    setRun((r) => ({ ...r, label: "Sign once to unlock your shielded balance (no fee)." }));
-    const rings = await stake.loadRings();
-    const id = await rings.deriveShieldedIdentity({ address: publicKey.toBase58(), signMessage });
-    identity.current = { owner: publicKey.toBase58(), id };
-    return id;
-  }, [publicKey, signMessage]);
-
-  /** Continue a receipt from its current stage up to "claimed" (bet fully placed). */
-  const advance = useCallback(async (start: BetReceipt) => {
-    if (!publicKey || !signMessage) return;
-    let r = start;
-    setShortfall(null);
-    try {
-      if (r.stage === "draft") {
-        setRun({ busy: true, label: "Step 1/3 · Sign your sealed commitment in your wallet (no fee)." });
-        const signature = await signText(signMessage, commitMessage(r.market, r.commitment, r.stakeCommitment));
-        setRun({ busy: true, label: "Step 1/3 · Recording your commitment." });
-        try {
-          await commitBet({ market: r.market, bettor: r.wallet, commitment: r.commitment, stakeCommitment: r.stakeCommitment, signature });
-        } catch (e) {
-          if ((e as ResolverError)?.status !== 409) throw e; // 409 = already committed (idempotent retry)
-        }
-        r = updateReceipt(r, { stage: "committed" });
-        setReceipt(r);
-      }
-
-      if (r.stage === "committed") {
-        // A previous attempt may have sent the Rings transfer without seeing confirmation.
-        if (r.ringsTxSignature) {
-          const { value } = await connection.getSignatureStatuses([r.ringsTxSignature], { searchTransactionHistory: true });
-          const st = value[0];
-          if (st && !st.err && (st.confirmationStatus === "confirmed" || st.confirmationStatus === "finalized")) {
-            r = updateReceipt(r, { stage: "staked" });
-            setReceipt(r);
-          } else if (st && !st.err) {
-            throw new Error("Your previous stake transfer is still confirming. Wait a minute, then continue.");
-          } else {
-            r = updateReceipt(r, { ringsTxSignature: undefined });
-            setReceipt(r);
-          }
-        }
-      }
-
-      if (r.stage === "committed") {
-        const stake = await loadStake();
-        const id = await getIdentity(stake);
-        setRun({ busy: true, label: "Step 2/3 · Checking your shielded balance." });
-        const rings = await stake.loadRings();
-        const bal = await rings.getShieldedBalance(id);
-        setShieldedBal(bal);
-        const amt = BigInt(r.amount);
-        if (bal < amt) {
-          setShortfall(amt - bal);
-          setRun({ busy: false, info: `Your shielded balance is ${fmtLamports(bal)} SOL. Shield at least ${fmtLamports(amt - bal, 9)} SOL to fund this bet privately.` });
-          return;
-        }
-        setRun({ busy: true, label: "Step 2/3 · Building the private transfer and its zero-knowledge proof (~10–30s)." });
-        const marketShieldedAddressHex = await getMarketShieldedAddress(r.market);
-        const prepared = await stake.preparePrivateStake({ identity: id, payer: publicKey.toBase58(), marketShieldedAddressHex, lamports: amt });
-        let sent: string | undefined;
-        try {
-          sent = await signAndSend(prepared, wallet, connection, (step, sig) => {
-            if (sig) {
-              sent = sig;
-              r = updateReceipt(r, { ringsTxSignature: sig });
-              setReceipt(r);
-            }
-            setRun({ busy: true, label: step === "signing" ? "Step 2/3 · Approve the private stake in your wallet." : step === "sending" ? "Step 2/3 · Sending to Solana mainnet." : "Step 2/3 · Waiting for confirmation.", signature: sig });
-          });
-        } catch (e) {
-          const sig = (e as { signature?: string })?.signature ?? sent;
-          if (sig) {
-            r = updateReceipt(r, { ringsTxSignature: sig });
-            setReceipt(r);
-          }
-          throw e;
-        }
-        r = updateReceipt(r, { stage: "staked", ringsTxSignature: sent });
-        setReceipt(r);
-        setShieldedBal(bal - amt);
-      }
-
-      if (r.stage === "staked") {
-        setRun({ busy: true, label: "Step 3/3 · Proving your stake to the market.", signature: r.ringsTxSignature });
-        await claimStake(
-          { market: r.market, bettor: r.wallet, amount: r.amount, salt2: r.salt2, ringsTxSignature: r.ringsTxSignature ?? "" },
-          (n) => setRun({ busy: true, label: `Step 3/3 · Waiting for the Rings indexer to see your transfer (try ${n + 1})…`, signature: r.ringsTxSignature }),
-        );
-        r = updateReceipt(r, { stage: "claimed" });
-        setReceipt(r);
-        setRun({ busy: false, info: "Your bet is sealed and staked. Come back after the deadline to reveal it." });
-        return;
-      }
-      setRun({ busy: false });
-    } catch (e) {
-      setRun({ busy: false, error: errMessage(e), signature: (e as { signature?: string })?.signature });
-    }
-  }, [publicKey, signMessage, connection, wallet, getIdentity]);
-
   const onSeal = async () => {
-    if (!publicKey) return setVisible(true);
-    if (!signMessage) return setRun({ busy: false, error: "This wallet can't sign messages. Use Phantom or Solflare with a software key." });
-    if (!m || phase !== "open" || !side) return;
-    const lamports = parseSolInput(amount);
-    if (lamports === null || lamports <= BigInt(0)) return setRun({ busy: false, error: "Enter an amount in SOL (up to 9 decimals)." });
-    try {
-      const bettor = publicKey.toBase58();
-      const salt = randomSaltHex();
-      const salt2 = randomSaltHex();
-      const [commitment, stakeC] = await Promise.all([sideCommitment(side, salt, bettor), stakeCommitment(lamports, salt2, bettor)]);
-      const ts = new Date().toISOString();
-      const r: BetReceipt = { v: 1, kind: "stovia-bet-receipt", wallet: bettor, market: m.market, mint: m.mint, symbol: m.symbol, side, salt, amount: lamports.toString(), salt2, commitment, stakeCommitment: stakeC, stage: "draft", createdAt: ts, updatedAt: ts };
-      // Secrets are persisted BEFORE anything is signed. No storage -> force a file backup.
-      if (!saveReceipt(r)) downloadReceipt(r);
-      setReceipt(r);
-      void advance(r);
-    } catch (e) {
-      setRun({ busy: false, error: errMessage(e) });
-    }
+    if (!addr) return open();
+    if (!CONTRACT_LIVE) return setRun({ busy: false, info: "The Stovia contract isn't deployed on Elysium yet. Nothing was signed or sent." });
+    if (!m || !token || phase !== "open" || !side) return;
+    const wei = parseHypeInput(amount);
+    if (wei === null || wei <= BigInt(0)) return setRun({ busy: false, error: `Enter an amount in ${NATIVE_SYMBOL} (up to 18 decimals).` });
+    const salt = randomSalt();
+    const commitment = betCommitment(token, addr, side, salt);
+    const ts = new Date().toISOString();
+    let r: BetReceipt = { v: 2, kind: "stovia-bet-receipt", chainId: CHAIN_ID, contract: STOVIA_ADDRESS, wallet: addr, token, symbol: m.symbol, side, salt, amount: wei.toString(), commitment, stage: "draft", createdAt: ts, updatedAt: ts };
+    // Secrets are persisted BEFORE anything is signed. No storage -> force a file backup.
+    if (!saveReceipt(r)) downloadReceipt(r);
+    setReceipt(r);
+    const hash = await exec(calls.commitBet(token, commitment, wei), "Sealing your bet");
+    if (!hash) return;
+    r = updateReceipt(r, { stage: "committed", commitTx: hash });
+    setReceipt(r);
+    setRun({ busy: false, info: "Your bet is sealed on-chain. Come back after the deadline to reveal it.", hash });
+    refresh();
   };
 
-  const onShield = async () => {
-    if (!publicKey || !receipt || shortfall === null) return;
-    try {
-      const stake = await loadStake();
-      const id = await getIdentity(stake);
-      // Small buffer so rounding / fees on the private transfer never leave it 1 lamport short.
-      const lamports = shortfall + BigInt(1_000_000);
-      setRun({ busy: true, label: "Building the shield deposit." });
-      const prepared = await stake.prepareShield(id, publicKey.toBase58(), lamports);
-      const sig = await signAndSend(prepared, wallet, connection, (step, s) =>
-        setRun({ busy: true, label: step === "signing" ? "Approve the shield deposit in your wallet." : step === "sending" ? "Sending to Solana mainnet." : "Waiting for confirmation.", signature: s }),
-      );
-      setRun({ busy: true, label: "Shielded. Waiting for the privacy indexer to credit your balance…", signature: sig });
-      const rings = await stake.loadRings();
-      const need = BigInt(receipt.amount);
-      for (let i = 0; i < 20; i++) {
-        const bal = await rings.getShieldedBalance(id);
-        setShieldedBal(bal);
-        if (bal >= need) {
-          setShortfall(null);
-          return void advance(receipt);
-        }
-        await new Promise((res) => setTimeout(res, 3000));
-      }
-      setRun({ busy: false, info: "Shield confirmed but not indexed yet. Press Continue in a minute.", signature: sig });
-    } catch (e) {
-      setRun({ busy: false, error: errMessage(e), signature: (e as { signature?: string })?.signature });
-    }
+  /** Retry a draft whose commit never landed (same secrets, same amount). */
+  const onRetryCommit = async () => {
+    if (!receipt || !token) return;
+    const hash = await exec(calls.commitBet(token, receipt.commitment, BigInt(receipt.amount)), "Sealing your bet");
+    if (!hash) return;
+    setReceipt(updateReceipt(receipt, { stage: "committed", commitTx: hash }));
+    setRun({ busy: false, info: "Your bet is sealed on-chain.", hash });
+    refresh();
   };
 
-  const onReveal = async () => {
-    if (!receipt || !signMessage) return;
-    try {
-      setRun({ busy: true, label: "Sign your reveal in your wallet (no fee)." });
-      const signature = await signText(signMessage, revealMessage(receipt.market, receipt.side, receipt.salt));
-      setRun({ busy: true, label: "Revealing your side." });
-      try {
-        await revealBet({ market: receipt.market, bettor: receipt.wallet, side: receipt.side, salt: receipt.salt, signature });
-      } catch (e) {
-        if ((e as ResolverError)?.status !== 409) throw e;
-      }
-      const r = updateReceipt(receipt, { stage: "revealed" });
-      setReceipt(r);
-      setRun({ busy: false, info: "Revealed. Payouts open once the market settles." });
-      detail.reload();
-    } catch (e) {
-      setRun({ busy: false, error: errMessage(e) });
+  const onReveal = async (s: Side, salt: Hex) => {
+    if (!token || !addr) return;
+    if (bet && hasChainBet && betCommitment(token, addr, s, salt).toLowerCase() !== bet.commitment.toLowerCase()) {
+      return setRun({ busy: false, error: "That side + salt doesn't match your sealed commitment on-chain. Check the receipt or salt." });
     }
+    const hash = await exec(calls.revealBet(token, s, salt), "Revealing");
+    if (!hash) return;
+    if (receipt) setReceipt(updateReceipt(receipt, { stage: "revealed", revealTx: hash }));
+    setRun({ busy: false, info: "Revealed. Payouts open once the market settles.", hash });
+    refresh();
+  };
+
+  const onManualReveal = () => {
+    const salt = normalizeSalt(manualSalt);
+    if (!manualSide) return setRun({ busy: false, error: "Pick the side you sealed." });
+    if (!salt) return setRun({ busy: false, error: "The salt is 32 bytes of hex (0x + 64 characters)." });
+    void onReveal(manualSide, salt);
+  };
+
+  const onSettle = async () => {
+    if (!token) return;
+    const hash = await exec(calls.settle(token), "Settling");
+    if (!hash) return;
+    setRun({ busy: false, info: "Market settled.", hash });
+    refresh();
   };
 
   const onClaimPayout = async () => {
-    if (!receipt || !signMessage || !publicKey) return;
-    try {
-      setRun({ busy: true, label: "Sign your claim request (no fee)." });
-      const authSig = await signText(signMessage, claimMessage(receipt.market));
-      setRun({ busy: true, label: "Building your payout transaction." });
-      const built = await buildClaim({ market: receipt.market, bettor: receipt.wallet, signature: authSig });
-      const stake = await loadStake();
-      const prepared = stake.prepareResolverTx(built.tx);
-      const sig = await signAndSend(prepared, wallet, connection, (step, s) =>
-        setRun({ busy: true, label: step === "signing" ? "Approve the payout in your wallet." : step === "sending" ? "Sending to Solana mainnet." : "Waiting for confirmation.", signature: s }),
-      );
-      await claimSubmitted({ market: receipt.market, bettor: receipt.wallet, signature: sig }).catch(() => undefined);
-      const r = updateReceipt(receipt, { stage: "paid", claimTxSignature: sig });
-      setReceipt(r);
-      setRun({ busy: false, info: "Payout claimed.", signature: sig });
-    } catch (e) {
-      setRun({ busy: false, error: errMessage(e), signature: (e as { signature?: string })?.signature });
-    }
+    if (!token) return;
+    const hash = await exec(calls.claimWinnings(token), "Claiming");
+    if (!hash) return;
+    if (receipt) setReceipt(updateReceipt(receipt, { stage: "paid", claimTx: hash }));
+    setRun({ busy: false, info: "Payout claimed.", hash });
+    refresh();
   };
 
   const onImport = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -288,15 +201,16 @@ export function BetForm() {
     if (!file) return;
     try {
       const r = await readReceiptFile(file);
-      if (addr && r.wallet !== addr) throw new Error(`This receipt belongs to wallet ${shortAddr(r.wallet)}. Connect that wallet to use it.`);
-      const existing = loadReceipt(r.wallet, r.market);
+      if (addr && !sameAddr(r.wallet, addr)) throw new Error(`This receipt belongs to wallet ${shortAddr(r.wallet, 6, 4)}. Connect that wallet to use it.`);
+      if (r.chainId !== CHAIN_ID) throw new Error(`This receipt is for chain ${r.chainId}; Stovia is on chain ${CHAIN_ID}.`);
+      const existing = loadReceipt(r.wallet, r.token);
       const merged = existing && atLeast(existing.stage, r.stage) && existing.salt === r.salt ? existing : r;
       imported.current = merged;
       const stored = saveReceipt(merged);
-      if (r.market === marketId) setReceipt(addr ? merged : null);
-      else selectMarket(r.market);
+      if (token && sameAddr(r.token, token)) setReceipt(addr ? merged : null);
+      else selectMarket(r.token);
       if (!stored) setRun({ busy: false, info: "Receipt loaded for this session only (browser storage is unavailable)." });
-      else if (!addr) setRun({ busy: false, info: `Receipt imported. Connect wallet ${shortAddr(r.wallet)} to use it.` });
+      else if (!addr) setRun({ busy: false, info: `Receipt imported. Connect wallet ${shortAddr(r.wallet, 6, 4)} to use it.` });
     } catch (err) {
       setRun({ busy: false, error: (err as Error).message });
     }
@@ -304,108 +218,118 @@ export function BetForm() {
 
   /* ---------------- render ---------------- */
 
-  const won = receipt && m ? winningSide(m.status) === receipt.side : false;
   const settled = phase === "survived" || phase === "died";
-  const lamports = parseSolInput(amount);
-  const canSeal = !!m && phase === "open" && side !== null && lamports !== null && lamports > BigInt(0) && !run.busy;
+  const wei = parseHypeInput(amount);
+  const canSeal = !!m && phase === "open" && side !== null && wei !== null && wei > BigInt(0) && !run.busy && !hasChainBet;
+  const payoutWei = payout.data ?? BigInt(0);
+  const revealedOnChain = !!bet?.revealed;
+  const claimedOnChain = !!bet?.claimed;
+  const stage: Stage | null = receipt ? receipt.stage : hasChainBet ? (claimedOnChain ? "paid" : revealedOnChain ? "revealed" : "committed") : null;
+  const won = settled && payoutWei > BigInt(0);
+  const stakeWei = hasChainBet ? bet!.amount : receipt ? BigInt(receipt.amount) : null;
+  const shownSide = receipt?.side ?? (bet && bet.side ? (bet.side as Side) : null);
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.25fr_1fr]">
       <div className="min-w-0 space-y-6">
         <Panel kicker="Market" title="Will it survive?">
-          <Field label="Market" htmlFor="b-market" hint={markets.status === "error" ? "Couldn't load the market list. Paste a market address instead." : undefined}>
+          <Field label="Market" htmlFor="b-market" hint={markets.status === "error" ? "Couldn't load the market list. Paste a token address instead." : undefined}>
             {list.length > 0 ? (
-              <select id="b-market" className={`${inputCls} appearance-none`} value={marketId} onChange={(e) => selectMarket(e.target.value)}>
+              <select id="b-market" className={`${inputCls} appearance-none`} value={token ?? ""} onChange={(e) => selectMarket(e.target.value)}>
                 <option value="">{openList.length ? "Choose an open market…" : "No open markets — pick any to view"}</option>
                 {(openList.length ? openList : list).map((x) => (
-                  <option key={x.market} value={x.market}>${x.symbol} — {x.name}</option>
+                  <option key={x.token} value={x.token}>${x.symbol} — {x.name}</option>
                 ))}
-                {marketId && !list.some((x) => x.market === marketId) && <option value={marketId}>{shortAddr(marketId, 6, 6)}</option>}
-                {marketId && openList.length > 0 && !openList.some((x) => x.market === marketId) && list.some((x) => x.market === marketId) && (
-                  <option value={marketId}>${list.find((x) => x.market === marketId)?.symbol} (closed)</option>
+                {token && !list.some((x) => sameAddr(x.token, token)) && <option value={token}>{shortAddr(token, 6, 6)}</option>}
+                {token && openList.length > 0 && !openList.some((x) => sameAddr(x.token, token)) && list.some((x) => sameAddr(x.token, token)) && (
+                  <option value={token}>${list.find((x) => sameAddr(x.token, token))?.symbol} (closed)</option>
                 )}
               </select>
             ) : (
-              <input id="b-market" className={`${inputCls} font-mono text-sm`} value={marketId} onChange={(e) => selectMarket(e.target.value.trim())} placeholder={markets.status === "loading" ? "Loading markets…" : "Market address"} autoComplete="off" spellCheck={false} />
+              <input id="b-market" className={`${inputCls} font-mono text-sm`} value={marketId} onChange={(e) => selectMarket(e.target.value.trim())} placeholder={markets.status === "loading" ? "Loading markets…" : "Token address (0x…)"} autoComplete="off" spellCheck={false} />
             )}
           </Field>
 
-          {marketId && detail.status === "loading" && <div className="mt-5 h-20 animate-pulse rounded-sm bg-ink-3/70" />}
-          {marketId && detail.status === "error" && !m && <p role="alert" className="mt-5 border-l-2 border-blood-hot pl-3 text-sm text-bone">Couldn&apos;t load this market. {detail.message}</p>}
+          {token && detail.status === "loading" && <div className="mt-5 h-20 animate-pulse rounded-sm bg-ink-3/70" />}
+          {token && detail.status === "error" && !m && <p role="alert" className="mt-5 border-l-2 border-blood-hot pl-3 text-sm text-bone">Couldn&apos;t load this market. {detail.message}</p>}
           {m && phase && (
             <div className="mt-5 space-y-4 rounded-sm border border-line bg-ink/60 p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="truncate font-display text-lg font-bold text-bone">{m.name} <span className="font-mono text-sm text-gold">${m.symbol}</span></p>
-                  <p className="font-mono text-xs text-bone-dim" suppressHydrationWarning>{phaseClock(m, phase, now)} · {m.commitments ?? 0} sealed</p>
+                  <p className="font-mono text-xs text-bone-dim" suppressHydrationWarning>{phaseClock(m, phase, now)} · {m.commitments ?? 0} sealed · {fmtWei(m.poolWei, 2)} {NATIVE_SYMBOL} staked</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <PhaseChip phase={phase} />
-                  <Link href={`/app/token/${encodeURIComponent(m.mint)}`} className="inline-flex h-8 items-center gap-1 rounded-full border border-line px-3 font-mono text-[11px] uppercase tracking-[0.14em] text-bone-dim transition hover:border-gold hover:text-gold">
+                  <Link href={`/app/token/${m.token}`} className="inline-flex h-8 items-center gap-1 rounded-full border border-line px-3 font-mono text-[11px] uppercase tracking-[0.14em] text-bone-dim transition hover:border-gold hover:text-gold">
                     <LineChart className="h-3.5 w-3.5" aria-hidden /> Token
                   </Link>
                 </div>
               </div>
               <McapBar m={m} />
               <p className="text-xs text-bone-dim">Survives if the TWAP market cap is at or above target at the deadline. Reveal window closes {fmtCountdown(m.revealEnds, now) === "now" ? "now" : `in ${fmtCountdown(m.revealEnds, now)}`}.</p>
+              {phase === "settling" && (
+                <ActionButton onClick={onSettle} busy={run.busy} icon={<Gavel className="h-4 w-4" aria-hidden />}>Settle market (anyone can)</ActionButton>
+              )}
             </div>
           )}
         </Panel>
 
         {!addr ? (
           <Panel kicker="Your sealed bet" title="Connect to bet">
-            <p className="text-bone-dim">Your wallet signs the commitment and funds the private stake. Stovia never holds your keys.</p>
-            <button type="button" onClick={() => setVisible(true)} className="mt-5 inline-flex h-12 items-center gap-2 rounded-sm bg-gold px-6 font-display font-bold text-ink transition hover:bg-gold-hot focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold">
+            <p className="text-bone-dim">Your wallet seals the commitment and sends the stake straight to the Stovia contract. Nobody else ever holds your funds.</p>
+            <button type="button" onClick={open} className="mt-5 inline-flex h-12 items-center gap-2 rounded-sm bg-gold px-6 font-display font-bold text-ink transition hover:bg-gold-hot focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold">
               <Wallet className="h-4 w-4" aria-hidden /> Connect wallet
             </button>
           </Panel>
-        ) : receipt ? (
-          <Panel kicker="Your sealed bet" title={<>You bet <span className={receipt.side === 1 ? "text-gold" : "text-blood-hot"}>{receipt.side === 1 ? "YES" : "NO"}</span> · {fmtLamports(BigInt(receipt.amount))} SOL</>}>
-            <Stepper stage={receipt.stage} settled={settled} won={won} />
-            <div className="mt-6 space-y-3">
-              {!atLeast(receipt.stage, "claimed") && phase !== null && (
-                phase === "open" || atLeast(receipt.stage, "committed") ? (
-                  shortfall !== null ? (
-                    <div className="space-y-3 rounded-sm border border-gold/40 bg-gold/5 p-4">
-                      <p className="text-sm text-bone">Bets are paid from your <span className="text-gold">shielded</span> balance so the amount never sits next to your wallet on-chain.</p>
-                      <div className="flex flex-wrap gap-3">
-                        <ActionButton onClick={onShield} busy={run.busy} icon={<ShieldCheck className="h-4 w-4" aria-hidden />}>Shield {fmtLamports(shortfall + BigInt(1_000_000))} SOL first</ActionButton>
-                        <Link href="/app/vault" className="inline-flex h-12 items-center rounded-sm border border-line px-4 font-mono text-xs uppercase tracking-[0.14em] text-bone-dim hover:border-gold hover:text-gold">Open vault</Link>
-                      </div>
-                    </div>
-                  ) : (
-                    <ActionButton onClick={() => advance(receipt)} busy={run.busy} icon={<KeyRound className="h-4 w-4" aria-hidden />}>
-                      {receipt.stage === "draft" ? "Sign commitment" : receipt.stage === "committed" ? "Fund private stake" : "Prove stake"}
-                    </ActionButton>
-                  )
+        ) : stage ? (
+          <Panel
+            kicker="Your sealed bet"
+            title={
+              <>
+                {shownSide ? (
+                  <>You bet <span className={shownSide === 1 ? "text-gold" : "text-blood-hot"}>{SIDE_LABEL[shownSide]}</span></>
                 ) : (
-                  <p className="text-sm text-bone-dim">This market closed before your commitment was recorded. Nothing was staked.</p>
+                  <>Sealed bet</>
+                )}{" "}
+                · {fmtWei(stakeWei)} {NATIVE_SYMBOL}
+              </>
+            }
+          >
+            <Stepper stage={stage} settled={settled} won={won} />
+            <div className="mt-6 space-y-3">
+              {stage === "draft" && !hasChainBet && (
+                phase === "open" ? (
+                  <ActionButton onClick={onRetryCommit} busy={run.busy} icon={<KeyRound className="h-4 w-4" aria-hidden />}>Seal on-chain · {fmtWei(stakeWei)} {NATIVE_SYMBOL}</ActionButton>
+                ) : (
+                  <p className="text-sm text-bone-dim">This market closed before your commitment landed on-chain. Nothing was staked.</p>
                 )
               )}
-              {receipt.stage === "claimed" && phase === "open" && <p className="text-sm text-bone-dim">Sealed and staked. Reveal opens when the market closes {now != null && m?.deadline ? `in ${fmtCountdown(m.deadline, now)}` : "at the deadline"}.</p>}
-              {receipt.stage === "claimed" && phase === "revealing" && (
-                <ActionButton onClick={onReveal} busy={run.busy} icon={<Unlock className="h-4 w-4" aria-hidden />} tone={receipt.side === 2 ? "blood" : "gold"}>Reveal my bet</ActionButton>
+              {stage === "committed" && phase === "open" && <p className="text-sm text-bone-dim">Sealed and staked. Reveal opens when the market closes {now != null && m?.deadline ? `in ${fmtCountdown(m.deadline, now)}` : "at the deadline"}.</p>}
+              {stage === "committed" && phase === "revealing" && receipt && (
+                <ActionButton onClick={() => onReveal(receipt.side, receipt.salt)} busy={run.busy} icon={<Unlock className="h-4 w-4" aria-hidden />} tone={receipt.side === 2 ? "blood" : "gold"}>Reveal my bet</ActionButton>
               )}
-              {receipt.stage === "claimed" && (phase === "settling" || settled) && <p className="text-sm text-bone-dim">The reveal window closed before this bet was revealed. Unrevealed stakes go to the treasury.</p>}
-              {receipt.stage === "revealed" && !settled && <p className="text-sm text-bone-dim">Revealed. Waiting for the market to settle.</p>}
-              {receipt.stage === "revealed" && settled && won && (
-                <ActionButton onClick={onClaimPayout} busy={run.busy} icon={<Trophy className="h-4 w-4" aria-hidden />}>Claim payout</ActionButton>
+              {stage === "committed" && phase === "revealing" && !receipt && (
+                <ManualReveal side={manualSide} setSide={setManualSide} salt={manualSalt} setSalt={setManualSalt} onReveal={onManualReveal} busy={run.busy} />
               )}
-              {receipt.stage === "revealed" && settled && !won && <p className="text-sm text-bone-dim">The token {m?.status}. This bet didn&apos;t win.</p>}
-              {receipt.stage === "paid" && (
-                <p className="text-sm text-gold">
-                  Payout claimed.{" "}
-                  {receipt.claimTxSignature && <a className="underline" href={solscanTx(receipt.claimTxSignature)} target="_blank" rel="noreferrer">View tx</a>}
+              {stage === "committed" && (phase === "settling" || settled) && <p className="text-sm text-bone-dim">The reveal window closed before this bet was revealed. Unrevealed stakes are swept to the treasury.</p>}
+              {stage === "revealed" && !settled && <p className="text-sm text-bone-dim">Revealed. Waiting for the market to settle.</p>}
+              {stage === "revealed" && settled && won && (
+                <ActionButton onClick={onClaimPayout} busy={run.busy} icon={<Trophy className="h-4 w-4" aria-hidden />}>Claim {fmtWei(payoutWei)} {NATIVE_SYMBOL}</ActionButton>
+              )}
+              {stage === "revealed" && settled && !won && <p className="text-sm text-bone-dim">The token {m?.status}. This bet didn&apos;t win.</p>}
+              {stage === "paid" && (
+                <p className="flex flex-wrap items-center gap-2 text-sm text-gold">
+                  Payout claimed. {receipt?.claimTx && <TxLink hash={receipt.claimTx} />}
                 </p>
               )}
             </div>
-            {shieldedBal !== null && <p className="mt-4 font-mono text-[11px] text-bone-dim">Shielded balance · {fmtLamports(shieldedBal)} SOL</p>}
             <RunStatus run={run} />
-            {!atLeast(receipt.stage, "revealed") && (
+            {receipt && !atLeast(receipt.stage, "revealed") && (
               <div className="mt-6 flex items-start gap-3 border-t border-line pt-5">
                 <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-blood-hot" aria-hidden />
                 <div className="text-sm text-bone-dim">
-                  <p><span className="font-semibold text-bone">Back up this receipt.</span> It holds the secret salts needed to reveal. It lives only in this browser; if you lose it, the bet can&apos;t be revealed and the stake goes to the treasury.</p>
+                  <p><span className="font-semibold text-bone">Back up this receipt.</span> It holds the secret salt needed to reveal. It lives only in this browser; if you lose it, the bet can&apos;t be revealed and the stake goes to the treasury.</p>
                   <button type="button" onClick={() => downloadReceipt(receipt)} className="mt-3 inline-flex h-10 items-center gap-2 rounded-sm border border-gold/60 px-4 font-mono text-xs uppercase tracking-[0.14em] text-gold transition hover:bg-gold/10 focus-visible:outline-2 focus-visible:outline-gold">
                     <Download className="h-4 w-4" aria-hidden /> Download bet receipt
                   </button>
@@ -433,19 +357,19 @@ export function BetForm() {
                 </div>
               </fieldset>
 
-              <Field label="Amount (SOL)" htmlFor="b-amount" hint="Paid privately from your shielded balance through Helius Privacy Rings.">
+              <Field label={`Amount (${NATIVE_SYMBOL})`} htmlFor="b-amount" hint="Sent to the Stovia contract with your commitment. The amount is public; your side is not.">
                 <input id="b-amount" inputMode="decimal" autoComplete="off" className={`${inputCls} font-mono text-lg`} value={amount} onChange={(e) => setAmount(e.target.value.replace(",", "."))} placeholder="0.00" disabled={!m || phase !== "open"} />
                 <div className="mt-2 flex flex-wrap gap-2">
                   {QUICK.map((q) => (
-                    <button key={q} type="button" onClick={() => setAmount(q)} className="rounded-full border border-line px-3 py-1 font-mono text-xs text-bone-dim transition hover:border-gold hover:text-gold focus-visible:outline-2 focus-visible:outline-gold">{q} SOL</button>
+                    <button key={q} type="button" onClick={() => setAmount(q)} className="rounded-full border border-line px-3 py-1 font-mono text-xs text-bone-dim transition hover:border-gold hover:text-gold focus-visible:outline-2 focus-visible:outline-gold">{q} {NATIVE_SYMBOL}</button>
                   ))}
                 </div>
               </Field>
 
               <ActionButton onClick={onSeal} busy={run.busy} disabled={!canSeal} tone={side === 2 ? "blood" : "gold"} icon={<KeyRound className="h-4 w-4" aria-hidden />}>
-                {!marketId ? "Choose a market" : m && phase !== "open" ? "Betting closed" : `Seal ${side === 1 ? "YES" : side === 2 ? "NO" : "bet"}${lamports && lamports > BigInt(0) ? ` · ${fmtLamports(lamports)} SOL` : ""}`}
+                {!token ? "Choose a market" : m && phase !== "open" ? "Betting closed" : `Seal ${side === 1 ? "YES" : side === 2 ? "NO" : "bet"}${wei && wei > BigInt(0) ? ` · ${fmtWei(wei)} ${NATIVE_SYMBOL}` : ""}`}
               </ActionButton>
-              <p className="text-xs text-bone-dim">You&apos;ll sign a commitment (free), unlock your shielded balance (free), then approve one private transfer. A receipt with your secret salts is saved in this browser first — download a backup.</p>
+              <p className="text-xs text-bone-dim">One transaction: your sealed commitment plus the stake. A receipt with your secret salt is saved in this browser first — download a backup.</p>
               <RunStatus run={run} />
             </div>
           </Panel>
@@ -456,23 +380,23 @@ export function BetForm() {
         <Panel kicker="How sealing works" title={<>Nobody sees your <span className="font-serif font-normal italic text-gold">hand</span>.</>}>
           <ol className="space-y-6">
             <Step icon={<KeyRound className="h-5 w-5" />} n="01" title="Commit your side">
-              Your wallet signs a hash of <span className="font-mono text-bone">side + secret salt</span>. YES and NO look identical until you reveal.
+              Your browser hashes <span className="font-mono text-bone">token + wallet + side + secret salt</span>. YES and NO look identical on-chain until you reveal.
             </Step>
-            <Step icon={<EyeOff className="h-5 w-5" />} n="02" title="Stake privately">
-              The SOL moves from your shielded balance through Helius <span className="text-bone">Privacy Rings</span> to the market. The amount never appears next to your wallet.
+            <Step icon={<Lock className="h-5 w-5" />} n="02" title="Stake on-chain">
+              The {NATIVE_SYMBOL} goes straight into the Stovia contract with your commitment. Amounts are public; sides stay sealed. No operator ever holds the funds.
             </Step>
-            <Step icon={<Unlock className="h-5 w-5" />} n="03" title="Reveal, then claim">
-              After the deadline you reveal with your receipt. Winners split the losing side; unrevealed stakes go to the treasury.
+            <Step icon={<Eye className="h-5 w-5" />} n="03" title="Reveal, then claim">
+              After the deadline you reveal with your receipt. Winners split the losing side plus a dead token&apos;s bond; unrevealed stakes go to the treasury.
             </Step>
           </ol>
           <div className="mt-7 flex items-start gap-2 border-t border-line pt-5 font-mono text-[11px] leading-relaxed text-bone-dim">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-gold" aria-hidden />
-            <span>Ring program {shortAddr(STOVIA.privacyRings.program, 6, 4)} · mainnet · Privacy Rings is in beta, start small.</span>
+            <span>Stovia contract {CONTRACT_LIVE ? shortAddr(STOVIA_ADDRESS, 6, 4) : "not deployed yet"} · Elysium chain {CHAIN_ID}</span>
           </div>
         </Panel>
 
         <Panel kicker="Another device?" title="Import a receipt">
-          <p className="text-sm text-bone-dim">Placed a bet elsewhere? Import its receipt file to reveal or claim from here. Receipts never leave your browser.</p>
+          <p className="text-sm text-bone-dim">Placed a bet elsewhere? Import its receipt file to reveal or claim from here. Receipts never leave your browser. No file? You can also reveal by pasting the salt once the reveal window opens.</p>
           <input ref={fileRef} type="file" accept="application/json,.json" className="sr-only" onChange={onImport} aria-label="Import bet receipt file" />
           <button type="button" onClick={() => fileRef.current?.click()} className="mt-4 inline-flex h-11 items-center gap-2 rounded-sm border border-line px-4 font-mono text-xs uppercase tracking-[0.14em] text-bone-dim transition hover:border-gold hover:text-gold focus-visible:outline-2 focus-visible:outline-gold">
             <FileUp className="h-4 w-4" aria-hidden /> Import receipt
@@ -483,19 +407,36 @@ export function BetForm() {
   );
 }
 
+function ManualReveal({ side, setSide, salt, setSalt, onReveal, busy }: { side: Side | null; setSide: (s: Side) => void; salt: string; setSalt: (s: string) => void; onReveal: () => void; busy: boolean }) {
+  return (
+    <div className="space-y-4 rounded-sm border border-gold/40 bg-gold/5 p-4">
+      <p className="text-sm text-bone">No receipt in this browser. Import the file, or enter the side and salt you sealed.</p>
+      <div className="flex gap-2">
+        {([1, 2] as const).map((v) => (
+          <button key={v} type="button" onClick={() => setSide(v)} aria-pressed={side === v} className={`rounded-full border px-4 py-1.5 font-mono text-xs transition ${side === v ? (v === 1 ? "border-gold bg-gold text-ink" : "border-blood-hot bg-blood text-bone") : "border-line text-bone-dim hover:border-bone-dim"}`}>
+            {SIDE_LABEL[v]}
+          </button>
+        ))}
+      </div>
+      <Field label="Salt (bytes32)" htmlFor="b-salt">
+        <input id="b-salt" className={`${inputCls} font-mono text-xs`} value={salt} onChange={(e) => setSalt(e.target.value.trim())} placeholder="0x…" autoComplete="off" spellCheck={false} />
+      </Field>
+      <ActionButton onClick={onReveal} busy={busy} icon={<Unlock className="h-4 w-4" aria-hidden />}>Reveal with this salt</ActionButton>
+    </div>
+  );
+}
+
 const STEPS: { stage: Stage; label: string }[] = [
-  { stage: "committed", label: "Commitment signed" },
-  { stage: "staked", label: "Private stake sent" },
-  { stage: "claimed", label: "Stake proven" },
+  { stage: "committed", label: "Sealed on-chain" },
   { stage: "revealed", label: "Revealed" },
   { stage: "paid", label: "Payout claimed" },
 ];
 
 function Stepper({ stage, settled, won }: { stage: Stage; settled: boolean; won: boolean }) {
-  const steps = settled && !won && atLeast(stage, "revealed") ? STEPS.slice(0, 4) : STEPS;
+  const steps = settled && !won && atLeast(stage, "revealed") ? STEPS.slice(0, 2) : STEPS;
   const activeIdx = steps.findIndex((s) => !atLeast(stage, s.stage));
   return (
-    <ol className="grid grid-cols-1 gap-2 sm:grid-cols-5">
+    <ol className="grid grid-cols-1 gap-2 sm:grid-cols-3">
       {steps.map((s, i) => {
         const done = atLeast(stage, s.stage);
         const active = i === activeIdx;
@@ -527,11 +468,7 @@ function RunStatus({ run }: { run: Run }) {
       {text && (
         <motion.div role={run.error ? "alert" : "status"} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className={`mt-4 border-l-2 pl-3 text-sm ${run.error ? "border-blood-hot text-bone" : run.busy ? "border-bone-dim/50 text-bone-dim" : "border-gold text-bone"}`}>
           <p>{text}</p>
-          {run.signature && (
-            <a href={solscanTx(run.signature)} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 font-mono text-xs text-gold hover:text-gold-hot">
-              View on Solscan <ExternalLink className="h-3 w-3" aria-hidden />
-            </a>
-          )}
+          {run.hash && <p className="mt-1"><TxLink hash={run.hash} /></p>}
         </motion.div>
       )}
     </AnimatePresence>

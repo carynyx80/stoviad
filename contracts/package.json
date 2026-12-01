@@ -1,0 +1,28 @@
+{
+  "name": "@stovia/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Stovia contracts for Elysium (EVM): launchpad, bonding curve and sealed survival markets.",
+  "license": "MIT",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "export-abi": "hardhat compile && hardhat run scripts/export-abi.ts",
+    "deploy:testnet": "hardhat run scripts/deploy.ts --network elysiumTestnet",
+    "deploy:mainnet": "hardhat run scripts/deploy.ts --network elysium",
+    "clean": "hardhat clean"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "@openzeppelin/contracts": "^5.6.1",
+    "@types/chai": "^4.3.20",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^26.6.11",
+    "chai": "^4.5.0",
+    "dotenv": "^18.0.10",
+    "hardhat": "^2.30.0",
+    "solc": "0.8.24",
+    "ts-node": "^10.9.2",
+    "typescript": "~5.6"
+  }
+}

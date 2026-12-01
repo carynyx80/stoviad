@@ -1,3 +1,5 @@
+import { formatEther, parseEther } from "viem";
+
 const nf = (opts: Intl.NumberFormatOptions) => new Intl.NumberFormat("en-US", opts);
 
 export function shortAddr(addr: string, head = 4, tail = 4): string {
@@ -5,9 +7,48 @@ export function shortAddr(addr: string, head = 4, tail = 4): string {
   return `${addr.slice(0, head)}…${addr.slice(-tail)}`;
 }
 
-export function fmtSol(v: number | null | undefined, digits = 3): string {
+/** HYPE amount already converted to a JS number. */
+export function fmtHype(v: number | null | undefined, digits = 3): string {
   if (v == null || !Number.isFinite(v)) return "—";
   return nf({ maximumFractionDigits: digits, minimumFractionDigits: v === 0 ? 0 : Math.min(2, digits) }).format(v);
+}
+
+/** wei (bigint or decimal string) -> "1,234.5678" HYPE, exact digits (no float drift). */
+export function fmtWei(w: bigint | string | null | undefined, digits = 4): string {
+  if (w == null) return "—";
+  let v: bigint;
+  try {
+    v = typeof w === "bigint" ? w : BigInt(w);
+  } catch {
+    return "—";
+  }
+  const neg = v < BigInt(0);
+  const s = formatEther(neg ? -v : v);
+  const [whole, frac = ""] = s.split(".");
+  const f = frac.slice(0, digits).replace(/0+$/, "");
+  const wh = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `${neg ? "-" : ""}${wh}${f ? `.${f}` : ""}`;
+}
+
+/** wei -> HYPE as a float (display / math only, never for tx amounts). */
+export function weiToHype(w: bigint | string | null | undefined): number | null {
+  if (w == null) return null;
+  try {
+    return Number(formatEther(typeof w === "bigint" ? w : BigInt(w)));
+  } catch {
+    return null;
+  }
+}
+
+/** Exact wei from a decimal HYPE string (up to 18 decimals); null if invalid. */
+export function parseHypeInput(input: string): bigint | null {
+  const s = input.trim().replace(",", ".");
+  if (s === "" || s === "." || !/^\d{0,12}(\.\d{0,18})?$/.test(s)) return null;
+  try {
+    return parseEther(s.startsWith(".") ? `0${s}` : s);
+  } catch {
+    return null;
+  }
 }
 
 export function fmtUsd(v: number | null | undefined): string {

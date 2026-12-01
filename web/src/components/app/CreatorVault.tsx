@@ -3,11 +3,15 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { ArrowUpRight, Coins, RefreshCw } from "lucide-react";
-import { getCreators, getMarkets, marketPhase, type CreatorRow, type ResolverMarket } from "@/lib/markets/resolver";
-import { fmtCountdown, useResolver } from "@/lib/markets/hooks";
+import type { Address } from "viem";
+import { getCreators, type Creator } from "@/lib/api";
+import { getMarkets, marketPhase, sameAddr, type StoviaMarket } from "@/lib/markets/data";
+import { fmtCountdown, useLoader } from "@/lib/markets/hooks";
+import { calls } from "@/lib/markets/actions";
 import { useNow } from "@/lib/useApi";
-import { CREATOR_FEE_PCT, PLATFORM_FEE_PCT } from "@/lib/config";
-import { fmtNum } from "@/lib/format";
+import { CREATOR_FEE_PCT, NATIVE_SYMBOL, PLATFORM_FEE_PCT } from "@/lib/config";
+import { fmtNum, fmtWei } from "@/lib/format";
+import { TxButton } from "@/components/wallet/TxButton";
 import { ConnectGate } from "./ConnectGate";
 import { EmptyState, Panel, Skeleton, Stat, TokenAvatar } from "./ui";
 import { McapBar, PhaseChip } from "./MarketsList";
@@ -15,7 +19,7 @@ import { McapBar, PhaseChip } from "./MarketsList";
 export function CreatorVault() {
   return (
     <div className="space-y-6">
-      <ConnectGate title="The vault is locked." body={`Connect the wallet you launched with. Every trade on your token pays you ${CREATOR_FEE_PCT}% — claim it from each token's page.`}>
+      <ConnectGate title="The vault is locked." body={`Connect the wallet you launched with. Every trade on your token pays you ${CREATOR_FEE_PCT}% in ${NATIVE_SYMBOL} — claim it here whenever you like.`}>
         {(addr) => <Inner addr={addr} />}
       </ConnectGate>
       <Panel kicker="Fee split" title="Where every trade's fee goes">
@@ -29,24 +33,29 @@ export function CreatorVault() {
   );
 }
 
-function bondText(phase: ReturnType<typeof marketPhase>, m: ResolverMarket, now: number | null): { text: string; tone: string } {
-  if (phase === "survived") return { text: "Bond returned", tone: "text-gold" };
+async function loadCreators(): Promise<Creator[]> {
+  const r = await getCreators();
+  return r.ok ? r.data : [];
+}
+
+function bondText(phase: ReturnType<typeof marketPhase>, m: StoviaMarket, now: number | null): { text: string; tone: string } {
+  if (phase === "survived") return { text: m.bondClaimed ? "Bond returned" : "Survived · bond claimable", tone: "text-gold" };
   if (phase === "died") return { text: "Bond slashed to winners", tone: "text-blood-hot" };
   if (phase === "open") return { text: `Bond locked · deadline in ${fmtCountdown(m.deadline, now)}`, tone: "text-bone" };
   return { text: "Bond locked · settling", tone: "text-bone-dim" };
 }
 
-function Inner({ addr }: { addr: string }) {
+function Inner({ addr }: { addr: Address }) {
   const now = useNow(1000);
-  const markets = useResolver<ResolverMarket[]>(getMarkets, [], 30_000);
-  const creators = useResolver<CreatorRow[]>(getCreators, [], 60_000);
-  const mine = useMemo(() => (markets.status === "ready" ? markets.data.filter((m) => m.creator === addr) : []), [markets, addr]);
-  const me = creators.status === "ready" ? creators.data.find((c) => c.wallet === addr) : undefined;
+  const markets = useLoader<StoviaMarket[]>(getMarkets, [], 30_000);
+  const creators = useLoader<Creator[]>(loadCreators, [], 60_000);
+  const mine = useMemo(() => (markets.status === "ready" ? markets.data.filter((m) => sameAddr(m.creator, addr)) : []), [markets, addr]);
+  const me = creators.status === "ready" ? creators.data.find((c) => sameAddr(c.wallet, addr)) : undefined;
 
   if (markets.status === "loading") return <Skeleton rows={3} />;
   if (markets.status === "error")
     return (
-      <EmptyState title="The vault went quiet." body="The Stovia resolver isn't answering right now. Your launches will reappear when it's back.">
+      <EmptyState title="The vault went quiet." body={markets.message || "Your launches will reappear when markets load again."}>
         <button type="button" onClick={markets.reload} className="inline-flex h-11 items-center gap-2 rounded-full border border-line px-5 font-mono text-xs uppercase tracking-[0.16em] text-bone-dim transition hover:border-gold hover:text-gold">
           <RefreshCw className="h-4 w-4" aria-hidden /> Retry
         </button>
@@ -78,7 +87,7 @@ function Inner({ addr }: { addr: string }) {
             const phase = phases[i];
             const bond = bondText(phase, m, now);
             return (
-              <li key={m.market} className="grid grid-cols-[auto_1fr_auto] items-center gap-x-4 gap-y-3 py-5 sm:grid-cols-[auto_1.6fr_1.6fr_auto]">
+              <li key={m.token} className="grid grid-cols-[auto_1fr_auto] items-center gap-x-4 gap-y-3 py-5 sm:grid-cols-[auto_1.6fr_1.6fr_auto]">
                 <TokenAvatar src={m.image} ticker={m.symbol} />
                 <div className="min-w-0">
                   <p className="truncate font-display text-lg font-bold text-bone">{m.name} <span className="font-mono text-xs text-gold">${m.symbol}</span></p>
@@ -89,16 +98,34 @@ function Inner({ addr }: { addr: string }) {
                 </div>
                 <div className="col-start-3 row-start-1 flex flex-col items-end gap-2 sm:col-start-auto sm:row-start-auto">
                   <PhaseChip phase={phase} />
-                  <Link href={`/app/token/${encodeURIComponent(m.mint)}`} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-gold/60 px-3 font-mono text-[11px] uppercase tracking-[0.14em] text-gold transition hover:bg-gold/10 focus-visible:outline-2 focus-visible:outline-gold">
-                    <Coins className="h-3.5 w-3.5" aria-hidden /> Fees &amp; trade
+                  <Link href={`/app/token/${m.token}`} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-gold/60 px-3 font-mono text-[11px] uppercase tracking-[0.14em] text-gold transition hover:bg-gold/10 focus-visible:outline-2 focus-visible:outline-gold">
+                    <Coins className="h-3.5 w-3.5" aria-hidden /> Trade
                   </Link>
+                </div>
+                <div className="col-span-3 flex flex-wrap items-start gap-3 sm:col-span-4">
+                  <div className="min-w-[200px] flex-1">
+                    <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-bone-dim">
+                      Fees accrued · <span className="text-gold">{m.creatorFeesWei != null ? `${fmtWei(m.creatorFeesWei, 6)} ${NATIVE_SYMBOL}` : "see token page"}</span>
+                    </p>
+                    <TxButton className="mt-2 max-w-xs" size="sm" tone="ghost" call={calls.claimCreatorFees(m.token)} onSuccess={markets.reload} successText="Creator fees claimed." disabled={m.creatorFeesWei === BigInt(0)}>
+                      Claim creator fees
+                    </TxButton>
+                  </div>
+                  {phase === "survived" && !m.bondClaimed && (
+                    <div className="min-w-[200px] flex-1">
+                      <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-bone-dim">Bond · <span className="text-bone">{fmtWei(m.bondWei, 4)} {NATIVE_SYMBOL}</span></p>
+                      <TxButton className="mt-2 max-w-xs" size="sm" call={calls.claimBond(m.token)} onSuccess={markets.reload} successText="Bond returned.">
+                        Claim bond
+                      </TxButton>
+                    </div>
+                  )}
                 </div>
               </li>
             );
           })}
         </ul>
       )}
-      <p className="mt-5 text-sm text-bone-dim">Creator trading fees accrue in each token&apos;s Meteora pool. Claim them from the token page.</p>
+      <p className="mt-5 text-sm text-bone-dim">Creator trading fees accrue in the Stovia contract per token. Claims pay straight to this wallet.</p>
     </Panel>
   );
 }

@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, Instrument_Serif, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
-import HeliusBar from "@/components/HeliusBar";
+import ElysiumBar from "@/components/brand/ElysiumBar";
 
 const display = Bricolage_Grotesque({ variable: "--font-display", subsets: ["latin"] });
 const serif = Instrument_Serif({ variable: "--font-serif", subsets: ["latin"], weight: "400", style: ["normal", "italic"] });
 const mono = JetBrains_Mono({ variable: "--font-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Stovia — bet on what survives",
-  description: "The Solana launchpad where every token carries a sealed survival market, powered by Helius Privacy Rings.",
+  title: "Stovia — sealed survival markets on Elysium",
+  description: "The Elysium launchpad where every token carries a sealed survival market. Stakes held by the contract, sides sealed by commit-reveal, settled on-chain.",
   metadataBase: new URL("https://www.stovia.xyz"),
 };
 
@@ -17,7 +17,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en">
       <body className={`${display.variable} ${serif.variable} ${mono.variable} antialiased bg-ink text-bone`}>
-        <HeliusBar />
+        <ElysiumBar />
         {children}
       </body>
     </html>

@@ -1,59 +1,31 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { StoviaLogo } from "@/components/brand/StoviaLogo";
-import { PublicKey } from "@solana/web3.js";
-import { useConnection } from "@solana/wallet-adapter-react";
+import { getAddress, isAddress, type Address } from "viem";
+import { useAccount } from "wagmi";
 import { ArrowLeft, ExternalLink, RefreshCw } from "lucide-react";
+import { StoviaLogo } from "@/components/brand/StoviaLogo";
 import { EmptyState, Panel, Skeleton, Stat, TokenAvatar } from "@/components/app/ui";
 import { TradePanel } from "@/components/app/TradePanel";
-import { fmtNum, fmtSol, shortAddr } from "@/lib/format";
-import { errText, solscanAccount, solscanTx } from "@/lib/admin/tx";
-import { DBC_CONFIG, FEE_BREAKDOWN_BPS } from "@/lib/dbc/constants";
-import { poolAddressForMint, readPool, readTokenMeta, type PoolView, type TokenMeta } from "@/lib/dbc/client";
-
-type State = { s: "loading" } | { s: "error"; msg: string } | { s: "missing" } | { s: "ready"; view: PoolView; meta: TokenMeta | null };
+import { McapBar, PhaseChip, phaseClock } from "@/components/app/MarketsList";
+import { TxButton, TxLink } from "@/components/wallet/TxButton";
+import { fmtHype, fmtWei, shortAddr } from "@/lib/format";
+import { CONTRACT_LIVE, CREATOR_FEE_PCT, explorerAddress, NATIVE_SYMBOL, PLATFORM_FEE_PCT, STOVIA_ADDRESS } from "@/lib/config";
+import { priceOf } from "@/lib/curve";
+import { calls } from "@/lib/markets/actions";
+import { getMarket, marketPhase, sameAddr, type StoviaMarket } from "@/lib/markets/data";
+import { useLoader } from "@/lib/markets/hooks";
+import { useNow } from "@/lib/useApi";
+import { apiConfigured } from "@/lib/api";
 
 const REFRESH_MS = 15_000;
 
-export function TokenView({ mint, launchTx, registrationPending }: { mint: string; launchTx?: string; registrationPending?: boolean }) {
-  const { connection } = useConnection();
-  const mintKey = useMemo(() => {
-    try {
-      return new PublicKey(mint);
-    } catch {
-      return null;
-    }
-  }, [mint]);
-  const pool = useMemo(() => (mintKey ? poolAddressForMint(mintKey) : null), [mintKey]);
-  const [state, setState] = useState<State>({ s: "loading" });
-  const [meta, setMeta] = useState<TokenMeta | null>(null);
-
-  const load = useCallback(async () => {
-    if (!mintKey || !pool) return;
-    try {
-      const view = await readPool(connection, pool);
-      if (!view) return setState({ s: "missing" });
-      setState({ s: "ready", view, meta: null });
-    } catch (e) {
-      // A failed background refresh keeps the last good view on screen.
-      setState((prev) => (prev.s === "ready" ? prev : { s: "error", msg: errText(e) }));
-    }
-  }, [connection, mintKey, pool]);
-
-  useEffect(() => {
-    load();
-    const t = setInterval(load, REFRESH_MS);
-    return () => clearInterval(t);
-  }, [load]);
-
-  useEffect(() => {
-    if (!mintKey) return;
-    readTokenMeta(connection, mintKey).then(setMeta).catch(() => setMeta(null));
-  }, [connection, mintKey]);
-
-  const symbol = meta?.symbol || "TOKEN";
+/** Route param stays `[mint]` for link compatibility; it now carries the token (ERC20) address. */
+export function TokenView({ mint, launchTx }: { mint: string; launchTx?: string }) {
+  const token: Address | null = isAddress(mint, { strict: false }) ? getAddress(mint) : null;
+  const state = useLoader<StoviaMarket>(token ? () => getMarket(token) : null, [token], REFRESH_MS);
+  const m = state.status === "ready" ? state.data : null;
+  const symbol = m?.symbol || "TOKEN";
 
   return (
     <div className="relative min-h-[calc(100dvh-96px)] overflow-hidden bg-ink">
@@ -68,40 +40,34 @@ export function TokenView({ mint, launchTx, registrationPending }: { mint: strin
       </header>
       <div className="relative z-10 mx-auto max-w-[1400px] px-4 pb-16 pt-10 sm:px-8 sm:pt-14">
         <div className="flex min-w-0 items-center gap-4">
-          <TokenAvatar src={meta?.image ?? undefined} ticker={symbol} />
+          <TokenAvatar src={m?.image} ticker={symbol} />
           <div className="min-w-0">
-            <h1 className="truncate font-display text-[clamp(2rem,6vw,4.5rem)] font-extrabold leading-[0.95] tracking-[-0.04em] text-bone">{meta?.name || shortAddr(mint, 6, 6)}</h1>
+            <h1 className="truncate font-display text-[clamp(2rem,6vw,4.5rem)] font-extrabold leading-[0.95] tracking-[-0.04em] text-bone">{m?.name || (token ? shortAddr(token, 6, 6) : mint)}</h1>
             <p className="font-mono text-sm text-gold">${symbol}</p>
           </div>
         </div>
 
-        {launchTx && (
-          <p role="status" className="mt-6 border-l-2 border-gold pl-3 text-sm text-bone">
-            Launched on mainnet.{" "}
-            <a className="text-gold underline-offset-2 hover:underline" href={solscanTx(launchTx)} target="_blank" rel="noreferrer">
-              View transaction
-            </a>
-            {registrationPending && <span className="text-bone-dim"> · Survival market registration pending.</span>}
+        {launchTx && /^0x[0-9a-fA-F]{64}$/.test(launchTx) && (
+          <p role="status" className="mt-6 flex flex-wrap items-center gap-2 border-l-2 border-gold pl-3 text-sm text-bone">
+            Launched on Elysium. Its survival market is open. <TxLink hash={launchTx} />
           </p>
         )}
 
         <div className="mt-10">
-          {!mintKey ? (
-            <EmptyState title="Not a token address" body="That doesn't look like a Solana mint address." />
-          ) : !DBC_CONFIG ? (
-            <EmptyState title="Stovia config not created yet" body="Trading opens once the company console creates the Meteora partner config." />
-          ) : state.s === "loading" ? (
+          {!token ? (
+            <EmptyState title="Not a token address" body="That doesn't look like an Elysium (0x…) token address." />
+          ) : !CONTRACT_LIVE && !apiConfigured() ? (
+            <EmptyState title="Contract not deployed yet" body="Trading opens once the Stovia contract is live on Elysium." />
+          ) : state.status === "loading" ? (
             <Skeleton rows={3} />
-          ) : state.s === "error" ? (
-            <EmptyState title="Couldn't load the curve" body={state.msg}>
-              <button type="button" onClick={load} className="inline-flex h-11 items-center gap-2 rounded-full border border-line px-5 text-bone hover:border-gold/60">
+          ) : state.status === "error" ? (
+            <EmptyState title="Couldn't load this token" body={state.message}>
+              <button type="button" onClick={state.reload} className="inline-flex h-11 items-center gap-2 rounded-full border border-line px-5 text-bone hover:border-gold/60">
                 <RefreshCw className="h-4 w-4" aria-hidden /> Retry
               </button>
             </EmptyState>
-          ) : state.s === "missing" ? (
-            <EmptyState title="No Stovia curve for this token" body="This mint has no pool on the Stovia bonding-curve config (yet). If you just launched, give the RPC a few seconds." />
           ) : (
-            <Ready view={state.view} symbol={symbol} onTraded={load} />
+            <Ready m={state.data} symbol={symbol} onTraded={state.reload} />
           )}
         </div>
       </div>
@@ -109,64 +75,95 @@ export function TokenView({ mint, launchTx, registrationPending }: { mint: strin
   );
 }
 
-function Ready({ view, symbol, onTraded }: { view: PoolView; symbol: string; onTraded: () => void }) {
-  const pct = Math.round(view.progress * 1000) / 10;
+function Ready({ m, symbol, onTraded }: { m: StoviaMarket; symbol: string; onTraded: () => void }) {
+  const now = useNow(1000);
+  const { address } = useAccount();
+  const phase = marketPhase(m, now);
+  const price = m.virtualNative != null && m.virtualTokens != null ? priceOf({ virtualNative: m.virtualNative, virtualTokens: m.virtualTokens }) : null;
+  const isCreator = sameAddr(address, m.creator);
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.4fr_1fr]">
       <div className="flex min-w-0 flex-col gap-6">
         <Panel kicker="Live curve">
           <div className="grid grid-cols-2 gap-6 sm:grid-cols-3">
-            <Stat label="Price (SOL)" value={view.priceSol < 0.001 ? view.priceSol.toExponential(3) : fmtSol(view.priceSol, 6)} />
-            <Stat label="Market cap" value={`${fmtSol(view.mcapSol, 1)} SOL`} tone="gold" />
-            <Stat label="Raised" value={`${fmtSol(Number(view.quoteReserveLamports) / 1e9, 2)} SOL`} />
+            <Stat label={`Price (${NATIVE_SYMBOL})`} value={price == null ? "—" : price < 0.001 ? price.toExponential(3) : fmtHype(price, 6)} />
+            <Stat label="Market cap" value={`${fmtWei(m.currentMcapWei, 1)} ${NATIVE_SYMBOL}`} tone="gold" />
+            <Stat label="Raised" value={m.realNative != null ? `${fmtWei(m.realNative, 2)} ${NATIVE_SYMBOL}` : "—"} />
           </div>
           <div className="mt-8">
-            <div className="mb-2 flex justify-between font-mono text-[11px] uppercase tracking-[0.18em] text-bone-dim">
-              <span>Bonding curve</span>
-              <span className="text-bone">{view.migrated ? "Graduated" : `${pct}%`}</span>
-            </div>
-            <div className="h-3 overflow-hidden rounded-full border border-line bg-ink" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="Bonding curve progress">
-              <div className="h-full bg-gold transition-[width] duration-700" style={{ width: `${view.migrated ? 100 : pct}%` }} />
-            </div>
-            <p className="mt-2 text-xs text-bone-dim">
-              Graduates to a Meteora DAMM v2 pool at {fmtNum(Number(view.thresholdLamports) / 1e9)} SOL raised.
-            </p>
+            <McapBar m={m} />
+            <p className="mt-2 text-xs text-bone-dim">Survives if the TWAP market cap from launch to deadline is at or above {fmtWei(m.targetMcapWei, 2)} {NATIVE_SYMBOL}.</p>
           </div>
         </Panel>
         <Panel kicker="Survival market">
-          <p className="text-sm text-bone-dim">Think it dies before its deadline? Or survives? Place a sealed bet.</p>
-          <Link href={`/app/bets?market=${view.pool.toBase58()}`} className="mt-4 inline-flex h-12 items-center gap-2 rounded-sm bg-blood px-5 font-display font-bold text-bone hover:bg-blood-hot">
-            Bet on ${symbol}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="font-mono text-xs text-bone-dim" suppressHydrationWarning>{phaseClock(m, phase, now)} · {m.commitments ?? 0} sealed · {fmtWei(m.poolWei, 2)} {NATIVE_SYMBOL} staked</p>
+            <PhaseChip phase={phase} />
+          </div>
+          <p className="mt-4 text-sm text-bone-dim">Think it dies before its deadline? Or survives? Place a sealed bet.</p>
+          <Link href={`/app/bets?market=${m.token}`} className="mt-4 inline-flex h-12 items-center gap-2 rounded-sm bg-blood px-5 font-display font-bold text-bone hover:bg-blood-hot">
+            {phase === "open" ? `Bet on $${symbol}` : phase === "revealing" ? "Reveal your bet" : "View market"}
           </Link>
+          {phase === "settling" && (
+            <TxButton className="mt-4 max-w-xs" size="sm" tone="ghost" call={calls.settle(m.token)} onSuccess={onTraded} successText="Market settled.">
+              Settle market (anyone can)
+            </TxButton>
+          )}
         </Panel>
+        {isCreator && (
+          <Panel kicker="You launched this">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-bone-dim">Creator fees accrued</p>
+                <p className="mt-1 font-display text-2xl font-bold text-gold">{m.creatorFeesWei != null ? `${fmtWei(m.creatorFeesWei, 6)} ${NATIVE_SYMBOL}` : "—"}</p>
+                <TxButton className="mt-3" size="sm" call={calls.claimCreatorFees(m.token)} onSuccess={onTraded} successText="Fees claimed." disabled={m.creatorFeesWei === BigInt(0)}>
+                  Claim creator fees
+                </TxButton>
+              </div>
+              <div>
+                <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-bone-dim">Bond</p>
+                <p className="mt-1 font-display text-2xl font-bold text-bone">{fmtWei(m.bondWei, 4)} {NATIVE_SYMBOL}</p>
+                {m.status === "survived" && !m.bondClaimed && (
+                  <TxButton className="mt-3" size="sm" call={calls.claimBond(m.token)} onSuccess={onTraded} successText="Bond returned.">
+                    Claim bond
+                  </TxButton>
+                )}
+              </div>
+            </div>
+          </Panel>
+        )}
         <Panel kicker="On-chain">
           <dl className="space-y-2 font-mono text-xs">
-            <Addr k="Mint" v={view.mint.toBase58()} />
-            <Addr k="Pool" v={view.pool.toBase58()} />
-            <Addr k="Creator" v={view.creator.toBase58()} />
-            <Addr k="Config" v={view.config.toBase58()} />
+            <Addr k="Token" v={m.token} />
+            {m.creator && <Addr k="Creator" v={m.creator} />}
+            <Addr k="Stovia contract" v={STOVIA_ADDRESS} />
             <div className="flex justify-between gap-3">
               <dt className="uppercase tracking-[0.14em] text-bone-dim">Fees</dt>
               <dd className="text-bone">
-                {FEE_BREAKDOWN_BPS.total / 100}% · creator {FEE_BREAKDOWN_BPS.creator / 100}% · Stovia {FEE_BREAKDOWN_BPS.partner / 100}% · Meteora {FEE_BREAKDOWN_BPS.protocol / 100}%
+                {PLATFORM_FEE_PCT + CREATOR_FEE_PCT}% · creator {CREATOR_FEE_PCT}% · Stovia {PLATFORM_FEE_PCT}%
               </dd>
             </div>
           </dl>
         </Panel>
       </div>
-      <TradePanel view={view} symbol={symbol} onTraded={onTraded} />
+      <TradePanel market={m} symbol={symbol} onTraded={onTraded} />
     </div>
   );
 }
 
 function Addr({ k, v }: { k: string; v: string }) {
+  const url = explorerAddress(v);
   return (
     <div className="flex justify-between gap-3">
       <dt className="uppercase tracking-[0.14em] text-bone-dim">{k}</dt>
       <dd className="min-w-0">
-        <a href={solscanAccount(v)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-bone hover:text-gold">
-          {shortAddr(v, 6, 6)} <ExternalLink className="h-3 w-3 opacity-60" aria-hidden />
-        </a>
+        {url ? (
+          <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-bone hover:text-gold">
+            {shortAddr(v, 6, 6)} <ExternalLink className="h-3 w-3 opacity-60" aria-hidden />
+          </a>
+        ) : (
+          <span className="text-bone" title={v}>{shortAddr(v, 6, 6)}</span>
+        )}
       </dd>
     </div>
   );

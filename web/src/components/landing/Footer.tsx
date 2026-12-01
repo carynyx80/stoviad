@@ -1,9 +1,11 @@
 import Link from "next/link";
 import config from "@/stovia.config.json";
 import { Logo } from "./Nav";
-import PoweredByHelius from "@/components/brand/PoweredByHelius";
+import { BuiltOnElysium } from "@/components/brand/BuiltOnElysium";
 
-const short = (s: string) => `${s.slice(0, 4)}…${s.slice(-4)}`;
+const short = (s: string) => `${s.slice(0, 6)}…${s.slice(-4)}`;
+const ADDRESS = process.env.NEXT_PUBLIC_STOVIA_ADDRESS || config.stoviaAddress;
+const DEPLOYED = /^0x[0-9a-fA-F]{40}$/.test(ADDRESS) && !/^0x0{40}$/i.test(ADDRESS);
 
 export default function Footer() {
   return (
@@ -25,11 +27,13 @@ export default function Footer() {
           <div className="space-y-3">
             <div className="text-bone">PRIVACY</div>
             <a href="#sealed" className="block hover:text-gold">SEALED BETS</a>
-            <span className="block">HELIUS PRIVACY RINGS</span>
+            <span className="block">COMMIT-REVEAL</span>
           </div>
           <div className="col-span-2 space-y-3 sm:col-span-1">
-            <div className="text-bone">PROGRAM</div>
-            <span className="block break-all normal-case tracking-normal">{short(config.programId)}</span>
+            <div className="text-bone">CONTRACT</div>
+            <span className="block break-all normal-case tracking-normal">
+              {DEPLOYED ? short(ADDRESS) : "Not deployed yet"}
+            </span>
           </div>
         </div>
       </div>
@@ -37,9 +41,9 @@ export default function Footer() {
         <div className="mx-auto flex max-w-[1440px] flex-col gap-3 px-5 py-5 font-mono text-[10px] tracking-[0.2em] text-bone-dim sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:px-12">
           <span className="flex items-center gap-2">
             <span className="st-pulse h-1.5 w-1.5 rounded-full bg-gold" />
-            LIVE ON SOLANA MAINNET
+            {DEPLOYED ? "LIVE ON" : "COMING TO"} {config.chain.name.toUpperCase()}
           </span>
-          <PoweredByHelius variant="inline" />
+          <BuiltOnElysium size="sm" />
           <span>MEMECOINS ARE RISKY. MOST DIE. TRADE WHAT YOU CAN LOSE.</span>
           <span>&copy; 2026 STOVIA</span>
         </div>

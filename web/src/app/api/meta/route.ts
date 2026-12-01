@@ -1,8 +1,11 @@
-// Stateless Metaplex token-metadata JSON for Stovia launches.
+// Stateless token metadata JSON for Stovia launches (the ERC20's `uri`, set once at launchToken).
 // The on-chain URI (immutable) carries name/symbol/image in its query string, so this route
 // stores nothing and its output for a given URI can never change.
+import config from "@/stovia.config.json";
+
 export const dynamic = "force-dynamic";
 
+const SITE = `https://${config.domain}`;
 const clip = (v: string | null, max: number) => (v ?? "").slice(0, max);
 
 export function GET(req: Request) {
@@ -14,10 +17,10 @@ export function GET(req: Request) {
   const body = {
     name,
     symbol,
-    description: `${name} ($${symbol}), launched on Stovia: the memecoin survival market. https://www.stovia.xyz`,
+    decimals: 18,
+    description: `${name} ($${symbol}), launched on Stovia: sealed survival markets on Elysium. ${SITE}`,
     image,
-    external_url: "https://www.stovia.xyz",
-    properties: image ? { files: [{ uri: image, type: "image/png" }], category: "image" } : undefined,
+    external_url: SITE,
   };
   return Response.json(body, {
     headers: {

@@ -1,36 +1,43 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Stovia web
 
-## Getting Started
-
-First, run the development server:
+Next.js 15 app for Stovia on **Elysium** (Kinetiq's EVM L1, settling to HyperEVM; gas token HYPE, 18 decimals).
+Wallets connect through wagmi v2 + viem v2. Every write goes straight from the user's wallet to the `Stovia`
+contract: no operator ever holds funds.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev        # http://localhost:3000
+npx tsc --noEmit   # type-check
+npm run build      # production build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Configuration
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Chain and contract settings live in `src/stovia.config.json` (mirrors `packages/config/stovia.json`). Nothing
+chain-specific is hard-coded anywhere else. Env vars override the file:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Variable | Purpose |
+|---|---|
+| `NEXT_PUBLIC_STOVIA_ADDRESS` | Stovia contract address. Zero address (the default) = "contract not deployed yet": every transaction button shows a "launching soon" state and nothing is signed. |
+| `NEXT_PUBLIC_CHAIN_ID` | Elysium chain id (default 99801, testnet). |
+| `NEXT_PUBLIC_RPC_URL` | Elysium JSON-RPC URL. |
+| `NEXT_PUBLIC_EXPLORER_URL` | Block explorer base URL (optional; explorer links are hidden when empty). |
+| `NEXT_PUBLIC_API_URL` | Stovia backend/indexer (`/tokens`, `/markets`, `/stats`, `/creators`, `/portfolio`). Optional: without it, markets are read from the contract over RPC. |
+| `NEXT_PUBLIC_WC_PROJECT_ID` | WalletConnect project id. WalletConnect is offered only when this is set; injected wallets and MetaMask always work. |
 
-## Learn More
+## How it maps to the contract (`contracts/contracts/interfaces/IStovia.sol`)
 
-To learn more about Next.js, take a look at the following resources:
+- **Launch** (`/app/launch`): `launchToken(name, symbol, uri, targetMcap, duration)` with the bond as `msg.value`.
+  The new token's address comes from the `TokenLaunched` event.
+- **Trade** (`/app/token/[mint]`, where the param is the token address): `buy` / `sell` on the built-in bonding curve.
+  Quotes come from `quoteBuy` / `quoteSell`; `src/lib/curve.ts` mirrors the spec formulas as a local fallback.
+- **Sealed bets** (`/app/bets`): commit-reveal. The browser makes a random 32-byte salt and sends
+  `commitBet(token, keccak256(abi.encode(token, bettor, side, salt)))` with the stake as `msg.value`. The stake amount
+  is public and the side stays sealed. Side + salt are stored locally (`src/lib/markets/receipts.ts`) and can be
+  downloaded as a JSON receipt. After the deadline, `revealBet(token, side, salt)` (from the receipt or a pasted salt);
+  after settlement, `claimWinnings`.
+- **Creator vault** (`/app/creator`): `claimCreatorFees`, `claimBond`.
+- **Admin** (`/app/admin`, owner only): `setFees`, `setCurveParams`, `setTreasury`, `setKeeper`, `withdrawTreasury`, plus a
+  keeper queue with permissionless `settle` / `sweep` buttons.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The ABI is imported from `src/lib/abi` (re-exports the generated `src/lib/abi/stovia.ts`).

@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, ExternalLink, Loader2 } from "lucide-react";
-import { solscanAccount, solscanTx, type SimResult } from "@/lib/admin/tx";
+import { explorerAddress } from "@/lib/config";
 
 export const btnGold =
   "inline-flex h-11 items-center justify-center gap-2 rounded-sm bg-gold px-5 font-display text-sm font-bold text-ink transition hover:bg-gold-hot focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold disabled:cursor-not-allowed disabled:opacity-40";
@@ -13,23 +13,13 @@ export const btnBlood =
 
 export function AddrLink({ addr, highlight }: { addr: string | null | undefined; highlight?: boolean }) {
   if (!addr) return <span className="font-mono text-xs text-bone-dim">none</span>;
+  const url = explorerAddress(addr);
+  const cls = `inline-flex max-w-full items-center gap-1 break-all font-mono text-xs ${highlight ? "text-gold" : "text-bone"}`;
+  if (!url) return <span className={cls}>{addr}</span>;
   return (
-    <a
-      href={solscanAccount(addr)}
-      target="_blank"
-      rel="noreferrer"
-      className={`inline-flex max-w-full items-center gap-1 break-all font-mono text-xs transition hover:text-gold ${highlight ? "text-gold" : "text-bone"}`}
-    >
+    <a href={url} target="_blank" rel="noreferrer" className={`${cls} transition hover:text-gold`}>
       <span className="min-w-0 break-all">{addr}</span>
       <ExternalLink className="h-3 w-3 shrink-0 opacity-60" aria-hidden />
-    </a>
-  );
-}
-
-export function TxLink({ sig }: { sig: string }) {
-  return (
-    <a href={solscanTx(sig)} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 font-mono text-xs text-gold underline-offset-2 hover:underline">
-      <span className="truncate">{sig.slice(0, 20)}…</span> View on Solscan <ExternalLink className="h-3 w-3 shrink-0" aria-hidden />
     </a>
   );
 }
@@ -53,27 +43,11 @@ export function Busy({ label }: { label: string }) {
   );
 }
 
-export function SimView({ sim }: { sim: SimResult }) {
+export function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="space-y-2">
-      <Note tone={sim.ok ? "ok" : "blood"}>
-        {sim.ok ? (
-          <>
-            <span className="font-semibold">Simulation passed</span>
-            {sim.unitsConsumed != null && <span className="text-bone-dim"> · {sim.unitsConsumed.toLocaleString("en-US")} CU</span>}
-          </>
-        ) : (
-          <>
-            <span className="font-semibold">Simulation failed:</span> <span className="font-mono text-xs">{sim.err}</span>
-          </>
-        )}
-      </Note>
-      {sim.logs.length > 0 && (
-        <details className="group">
-          <summary className="cursor-pointer font-mono text-[11px] uppercase tracking-[0.16em] text-bone-dim hover:text-gold">Program logs ({sim.logs.length})</summary>
-          <pre className="mt-2 max-h-56 overflow-auto rounded-sm border border-line bg-ink p-3 font-mono text-[11px] leading-relaxed text-bone-dim">{sim.logs.join("\n")}</pre>
-        </details>
-      )}
+    <div className="min-w-0">
+      <dt className="font-mono text-[10px] uppercase tracking-[0.2em] text-bone-dim">{label}</dt>
+      <dd className="mt-1 min-w-0">{children}</dd>
     </div>
   );
 }

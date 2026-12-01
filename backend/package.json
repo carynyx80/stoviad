@@ -1,8 +1,8 @@
 {
   "name": "stovia-backend",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Stovia API + Helius webhook indexer (Solana mainnet)",
+  "description": "Stovia API + log indexer (Elysium, EVM)",
   "type": "module",
   "main": "src/index.js",
   "engines": {
@@ -11,15 +11,17 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
+    "test": "node --test test/*.test.js",
+    "seed": "node scripts/fake-events.js",
     "check": "node --check src/index.js && node -e \"import('./src/server.js').then(()=>console.log('ok'))\""
   },
   "dependencies": {
     "@fastify/cors": "^11.1.0",
     "@fastify/rate-limit": "^10.3.0",
-    "@solana/web3.js": "^1.98.4",
     "fastify": "^5.6.0",
     "pg": "^8.16.0",
     "pino": "^9.14.0",
+    "viem": "^2.58.8",
     "zod": "^3.25.76"
   }
 }

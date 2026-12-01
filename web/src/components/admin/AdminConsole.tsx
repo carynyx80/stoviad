@@ -2,16 +2,19 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { zeroAddress } from "viem";
+import { useAccount, useReadContract } from "wagmi";
 import { StoviaLogo } from "@/components/brand/StoviaLogo";
-import { useWallet } from "@solana/wallet-adapter-react";
-import { useWalletModal } from "@solana/wallet-adapter-react-ui";
 import { ShieldAlert, ShieldCheck, Wallet } from "lucide-react";
 import { EmptyState, Skeleton } from "@/components/app/ui";
-import { COMPANY_WALLET } from "@/lib/admin/anchor";
+import { useConnectModal } from "@/components/wallet/ConnectModal";
+import { stoviaAbi } from "@/lib/abi";
+import { CHAIN_NAME, COMPANY_WALLET, CONTRACT_LIVE, elysium, STOVIA_ADDRESS } from "@/lib/config";
 import { shortAddr } from "@/lib/format";
-import { ProgramPanel } from "./ProgramPanel";
-import { ResolverQueue } from "./ResolverQueue";
-import { DbcConfigPanel } from "./DbcConfigPanel";
+import { sameAddr } from "@/lib/markets/data";
+import { ContractPanel } from "./ContractPanel";
+import { CurvePanel } from "./CurvePanel";
+import { KeeperPanel } from "./KeeperPanel";
 
 export function AdminConsole() {
   return (
@@ -31,7 +34,7 @@ export function AdminConsole() {
           <span className="block font-serif text-[clamp(1.5rem,4vw,3rem)] font-normal italic tracking-[-0.02em] text-gold">your wallet, your signature.</span>
         </h1>
         <p className="mt-5 max-w-[60ch] text-base text-bone-dim">
-          Every Stovia on-chain operation is signed here by the company wallet in your own browser wallet. Stovia never holds this key. Solana mainnet only.
+          Owner actions on the Stovia contract are signed here by the owner wallet in your own browser wallet. Stovia never holds this key, and the contract never lets the owner touch bets or bonds. {CHAIN_NAME} only.
         </p>
         <div className="mt-10 sm:mt-14">
           <Gate />
@@ -42,25 +45,31 @@ export function AdminConsole() {
 }
 
 function Gate() {
-  const { publicKey, connected } = useWallet();
-  const { setVisible } = useWalletModal();
+  const { address, isConnected } = useAccount();
+  const { open } = useConnectModal();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  const ownerQ = useReadContract({ address: STOVIA_ADDRESS, abi: stoviaAbi, functionName: "owner", chainId: elysium.id, query: { enabled: CONTRACT_LIVE } });
+  // Live contract: its owner() decides. Not deployed: the configured company wallet (if any).
+  const owner = CONTRACT_LIVE ? ownerQ.data : COMPANY_WALLET !== zeroAddress ? COMPANY_WALLET : undefined;
 
-  if (!mounted) return <Skeleton rows={3} />;
-  if (!connected || !publicKey) {
+  if (!mounted || (CONTRACT_LIVE && ownerQ.isLoading)) return <Skeleton rows={3} />;
+  if (!isConnected || !address) {
     return (
-      <EmptyState title="Connect the company wallet" body={`Only ${shortAddr(COMPANY_WALLET.toBase58(), 6, 6)} can use this console.`}>
-        <button type="button" onClick={() => setVisible(true)} className="inline-flex h-12 items-center gap-2 rounded-full bg-gold px-6 font-bold text-ink transition hover:bg-gold-hot focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold">
+      <EmptyState title="Connect the owner wallet" body={owner ? `Only ${shortAddr(owner, 6, 6)} can use this console.` : "Connect the wallet that owns the Stovia contract."}>
+        <button type="button" onClick={open} className="inline-flex h-12 items-center gap-2 rounded-full bg-gold px-6 font-bold text-ink transition hover:bg-gold-hot focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold">
           <Wallet className="h-4 w-4" aria-hidden /> Connect wallet
         </button>
       </EmptyState>
     );
   }
-  if (!publicKey.equals(COMPANY_WALLET)) {
+  if (CONTRACT_LIVE && ownerQ.isError) {
+    return <EmptyState title="Couldn't read the contract owner" body="The Elysium RPC isn't answering. Refresh in a moment." />;
+  }
+  if (owner && !sameAddr(owner, address)) {
     return (
-      <EmptyState title="Company wallet only" body={<>Connected as <span className="font-mono text-bone">{shortAddr(publicKey.toBase58(), 6, 6)}</span>. Switch to the company wallet in your wallet extension to continue.</>}>
-        <button type="button" onClick={() => setVisible(true)} className="inline-flex h-12 items-center gap-2 rounded-full border border-line px-6 font-bold text-bone transition hover:border-gold/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold">
+      <EmptyState title="Owner wallet only" body={<>Connected as <span className="font-mono text-bone">{shortAddr(address, 6, 6)}</span>. Switch to {shortAddr(owner, 6, 6)} in your wallet extension to continue.</>}>
+        <button type="button" onClick={open} className="inline-flex h-12 items-center gap-2 rounded-full border border-line px-6 font-bold text-bone transition hover:border-gold/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold">
           <Wallet className="h-4 w-4" aria-hidden /> Change wallet
         </button>
       </EmptyState>
@@ -69,11 +78,11 @@ function Gate() {
   return (
     <div className="space-y-10">
       <p className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.2em] text-gold">
-        <ShieldCheck className="h-4 w-4" aria-hidden /> Company wallet verified · {shortAddr(COMPANY_WALLET.toBase58(), 6, 6)}
+        <ShieldCheck className="h-4 w-4" aria-hidden /> {owner ? `Owner wallet verified · ${shortAddr(owner, 6, 6)}` : "Contract not deployed · read-only preview"}
       </p>
-      <DbcConfigPanel />
-      <ProgramPanel />
-      <ResolverQueue />
+      <ContractPanel />
+      <CurvePanel />
+      <KeeperPanel />
     </div>
   );
 }

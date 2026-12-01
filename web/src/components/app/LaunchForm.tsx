@@ -1,26 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useConnection, useWallet } from "@solana/wallet-adapter-react";
-import { useWalletModal } from "@solana/wallet-adapter-react-ui";
-import { Loader2, Wallet } from "lucide-react";
+import { useAccount } from "wagmi";
+import { Hourglass, Loader2, Wallet } from "lucide-react";
 import { Panel, Field, inputCls, TokenAvatar } from "./ui";
-import { fmtSol, shortAddr } from "@/lib/format";
-import { errText } from "@/lib/admin/tx";
-import {
-  DBC_CONFIG,
-  DBC_PARTNER,
-  FEE_BREAKDOWN_BPS,
-  INITIAL_MCAP_SOL,
-  MAX_NAME_LEN,
-  MAX_SYMBOL_LEN,
-  MAX_URI_LEN,
-  MIGRATION_MCAP_SOL,
-  metadataUri,
-} from "@/lib/dbc/constants";
-import { buildCreatePoolTx, signSendConfirm, simulateCost } from "@/lib/dbc/client";
-import { registerLaunch } from "@/lib/dbc/launch";
+import { fmtHype, fmtWei, parseHypeInput, shortAddr, weiToHype } from "@/lib/format";
+import { errText, stepLabel, useStoviaTx, type TxStep } from "@/lib/tx";
+import { calls, launchedToken } from "@/lib/markets/actions";
+import { START_MCAP_WEI } from "@/lib/curve";
+import { COMPANY_WALLET, CONTRACT_LIVE, CREATOR_FEE_BPS, NATIVE_SYMBOL, PLATFORM_FEE_BPS } from "@/lib/config";
+import { useConnectModal } from "@/components/wallet/ConnectModal";
+import { TxLink } from "@/components/wallet/TxButton";
+import type { Hex } from "viem";
 
 const DEADLINES = [
   { v: "24", l: "24 hours" },
@@ -30,72 +22,56 @@ const DEADLINES = [
   { v: "720", l: "30 days" },
 ];
 
+const MAX_NAME_LEN = 32;
+const MAX_SYMBOL_LEN = 10;
+const MAX_URI_LEN = 200;
 const bytes = (s: string) => new TextEncoder().encode(s).length;
+const START_MCAP_HYPE = weiToHype(START_MCAP_WEI) ?? 0;
 
-type Phase =
-  | { s: "idle" }
-  | { s: "busy"; label: string }
-  | { s: "error"; msg: string };
+type Phase = { s: "idle" } | { s: "busy"; step: TxStep; hash?: Hex } | { s: "error"; msg: string } | { s: "soon" };
 
 export function LaunchForm() {
   const router = useRouter();
-  const { connection } = useConnection();
-  const wallet = useWallet();
-  const { setVisible } = useWalletModal();
+  const { isConnected } = useAccount();
+  const { open } = useConnectModal();
+  const send = useStoviaTx();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const connected = mounted && isConnected;
+
   const [name, setName] = useState("");
   const [ticker, setTicker] = useState("");
   const [image, setImage] = useState("");
   const [target, setTarget] = useState("200");
+  const [bond, setBond] = useState("1");
   const [deadline, setDeadline] = useState("168");
   const [phase, setPhase] = useState<Phase>({ s: "idle" });
 
   const targetN = Number(target);
+  const targetWei = parseHypeInput(target);
+  const bondWei = parseHypeInput(bond);
   const imageOk = image === "" || /^(https?:\/\/|ipfs:\/\/|ar:\/\/)\S+$/i.test(image);
-  const uri = metadataUri(name.trim(), ticker, image);
   const errors = {
     name: name.trim().length === 0 ? "Required" : bytes(name.trim()) > MAX_NAME_LEN ? `Max ${MAX_NAME_LEN} bytes` : null,
     ticker: ticker.length === 0 ? "Required" : !/^[A-Z0-9]{2,10}$/.test(ticker) || ticker.length > MAX_SYMBOL_LEN ? "2–10 letters/numbers" : null,
-    image: !imageOk ? "Must be an http(s), ipfs:// or ar:// URL" : bytes(uri) > MAX_URI_LEN ? "URL too long for on-chain metadata (shorten it or host a .json)" : null,
-    target: !(targetN > INITIAL_MCAP_SOL) ? `Must be above the ${INITIAL_MCAP_SOL} SOL starting cap` : null,
+    image: !imageOk ? "Must be an http(s), ipfs:// or ar:// URL" : bytes(image) > MAX_URI_LEN ? "URL too long (shorten it or host a .json)" : null,
+    target: targetWei === null || targetWei <= START_MCAP_WEI ? `Must be above the ${fmtHype(START_MCAP_HYPE, 2)} ${NATIVE_SYMBOL} starting cap` : null,
+    bond: bondWei === null || bondWei <= BigInt(0) ? `Enter a bond in ${NATIVE_SYMBOL} (more than 0)` : null,
   };
   const valid = Object.values(errors).every((e) => e === null);
   const deadlineLabel = DEADLINES.find((d) => d.v === deadline)?.l ?? "";
   const busy = phase.s === "busy";
+  const bondFee = bondWei != null ? (bondWei * BigInt(PLATFORM_FEE_BPS)) / BigInt(10_000) : null;
 
   async function launch() {
-    if (!wallet.connected || !wallet.publicKey) return setVisible(true);
-    if (!DBC_CONFIG) return setPhase({ s: "error", msg: "Stovia config not created yet. Launching opens once the company console creates it." });
-    if (!wallet.signMessage) return setPhase({ s: "error", msg: "This wallet can't sign messages, which is needed to register the survival market." });
-    const creator = wallet.publicKey;
+    if (!connected) return open();
+    if (!CONTRACT_LIVE) return setPhase({ s: "soon" });
+    if (!valid || targetWei === null || bondWei === null) return;
     try {
-      setPhase({ s: "busy", label: "Building pool transaction…" });
-      const { tx, mintKp, pool } = await buildCreatePoolTx(connection, { creator, name: name.trim(), symbol: ticker, uri });
-      setPhase({ s: "busy", label: "Simulating on mainnet…" });
-      const sim = await simulateCost(connection, tx, creator);
-      if (!sim.ok) throw new Error(`Simulation failed: ${sim.err}${sim.logs.length ? ` · ${sim.logs.slice(-2).join(" · ")}` : ""}`);
-      const costSol = sim.costLamports != null ? ` (~${fmtSol(sim.costLamports / 1e9, 4)} SOL)` : "";
-      const sig = await signSendConfirm(connection, wallet, tx, [mintKp], (step) =>
-        setPhase({ s: "busy", label: step === "signing" ? `Approve in your wallet${costSol}…` : step === "sending" ? "Sending…" : "Confirming on mainnet…" }),
-      );
-      setPhase({ s: "busy", label: "Sign the market registration message…" });
-      const mint = mintKp.publicKey.toBase58();
-      const deadlineTs = Math.floor(Date.now() / 1000) + Number(deadline) * 3600;
-      const reg = await registerLaunch(
-        {
-          pool: pool.toBase58(),
-          mint,
-          creator: creator.toBase58(),
-          name: name.trim(),
-          symbol: ticker,
-          uri,
-          targetMcapLamports: BigInt(Math.round(targetN * 1e9)).toString(),
-          deadlineTs,
-        },
-        wallet.signMessage,
-      );
-      const qs = new URLSearchParams({ tx: sig });
-      if (!reg.ok) qs.set("registration", "pending");
-      router.push(`/app/token/${mint}?${qs.toString()}`);
+      const { hash, receipt } = await send(calls.launchToken(name.trim(), ticker, image, targetWei, Number(deadline) * 3600, bondWei), (step, h) => setPhase({ s: "busy", step, hash: h }));
+      const token = launchedToken(receipt);
+      if (!token) throw new Error("Launched, but the token address wasn't found in the receipt. Check your portfolio in a moment.");
+      router.push(`/app/token/${token}?tx=${hash}`);
     } catch (e) {
       setPhase({ s: "error", msg: errText(e) });
     }
@@ -106,24 +82,25 @@ export function LaunchForm() {
       <Panel kicker="Step 1 of 1" title="Token details">
         <form className="grid grid-cols-1 gap-5 sm:grid-cols-2" onSubmit={(e) => e.preventDefault()} noValidate>
           <Field label="Name" htmlFor="l-name" hint={name && errors.name ? errors.name : "What the degens will call it."}>
-            <input id="l-name" className={inputCls} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Last Dog Standing" autoComplete="off" aria-invalid={!!(name && errors.name)} />
+            <input id="l-name" className={inputCls} value={name} maxLength={MAX_NAME_LEN} onChange={(e) => setName(e.target.value)} placeholder="Last Dog Standing" autoComplete="off" aria-invalid={!!(name && errors.name)} />
           </Field>
           <Field label="Ticker" htmlFor="l-ticker" hint={ticker && errors.ticker ? errors.ticker : "2–10 characters, A–Z 0–9."}>
             <div className="relative">
               <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-mono text-gold">$</span>
-              <input id="l-ticker" className={`${inputCls} pl-8 font-mono uppercase`} value={ticker} maxLength={10} onChange={(e) => setTicker(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} placeholder="SURVIVE" autoComplete="off" aria-invalid={!!(ticker && errors.ticker)} />
+              <input id="l-ticker" className={`${inputCls} pl-8 font-mono uppercase`} value={ticker} maxLength={MAX_SYMBOL_LEN} onChange={(e) => setTicker(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} placeholder="SURVIVE" autoComplete="off" aria-invalid={!!(ticker && errors.ticker)} />
             </div>
           </Field>
           <div className="sm:col-span-2">
-            <Field label="Image URL" htmlFor="l-image" hint={errors.image ?? "Square PNG/JPG/GIF on IPFS, Arweave or https. Or paste a full Metaplex .json URI."}>
+            <Field label="Image or metadata URL" htmlFor="l-image" hint={errors.image ?? "Square PNG/JPG/GIF on IPFS, Arweave or https, or a full metadata .json URI. Stored on-chain as the token URI."}>
               <input id="l-image" type="url" inputMode="url" className={inputCls} value={image} onChange={(e) => setImage(e.target.value.trim())} placeholder="https://…" autoComplete="off" aria-invalid={!!errors.image} />
             </Field>
           </div>
-          <div className="sm:col-span-2">
-            <Field label="Survival target market cap (SOL)" htmlFor="l-target" hint={errors.target ?? `Survives if it holds this market cap at the deadline. Curve starts at ${INITIAL_MCAP_SOL} SOL and graduates at ~${MIGRATION_MCAP_SOL} SOL.`}>
-              <input id="l-target" type="number" min={INITIAL_MCAP_SOL + 1} step={10} inputMode="decimal" className={`${inputCls} font-mono`} value={target} onChange={(e) => setTarget(e.target.value)} aria-invalid={!!errors.target} />
-            </Field>
-          </div>
+          <Field label={`Survival target market cap (${NATIVE_SYMBOL})`} htmlFor="l-target" hint={errors.target ?? `Survives if its TWAP market cap holds this at the deadline. The curve starts at ${fmtHype(START_MCAP_HYPE, 2)} ${NATIVE_SYMBOL}.`}>
+            <input id="l-target" type="number" min={Math.ceil(START_MCAP_HYPE)} step={10} inputMode="decimal" className={`${inputCls} font-mono`} value={target} onChange={(e) => setTarget(e.target.value)} aria-invalid={!!errors.target} />
+          </Field>
+          <Field label={`Creator bond (${NATIVE_SYMBOL})`} htmlFor="l-bond" hint={errors.bond ?? "Locked in the contract. Returned if it survives; goes to the NO side if it dies."}>
+            <input id="l-bond" type="number" min={0} step="any" inputMode="decimal" className={`${inputCls} font-mono`} value={bond} onChange={(e) => setBond(e.target.value)} aria-invalid={!!errors.bond} />
+          </Field>
           <div className="sm:col-span-2">
             <fieldset>
               <legend className="mb-2 block font-mono text-[11px] uppercase tracking-[0.18em] text-bone-dim">Deadline</legend>
@@ -150,43 +127,50 @@ export function LaunchForm() {
             </div>
           </div>
           <p className="mt-5 font-serif text-xl italic leading-snug text-bone-dim">
-            Survives if it holds <span className="text-bone">{fmtSol(targetN, 0)} SOL</span> market cap after <span className="text-bone">{deadlineLabel}</span>. Otherwise, the NO side eats.
+            Survives if it holds <span className="text-bone">{fmtHype(Number.isFinite(targetN) ? targetN : null, 0)} {NATIVE_SYMBOL}</span> market cap after <span className="text-bone">{deadlineLabel}</span>. Otherwise, the NO side eats.
           </p>
           <dl className="mt-6 space-y-2 border-t border-line pt-5 font-mono text-xs">
-            <Row k="Curve" v="Meteora Dynamic Bonding Curve" />
-            <Row k="Trade fee" v={`${FEE_BREAKDOWN_BPS.total / 100}% total`} />
-            <Row k="Creator (you)" v={`${FEE_BREAKDOWN_BPS.creator / 100}% per trade`} />
-            <Row k="Stovia" v={`${FEE_BREAKDOWN_BPS.partner / 100}% per trade`} />
-            <Row k="Meteora protocol" v={`${FEE_BREAKDOWN_BPS.protocol / 100}% per trade`} />
-            <Row k="Graduates to" v="Meteora DAMM v2 (LP locked)" />
-            <Row k="Fee wallet" v={shortAddr(DBC_PARTNER.toBase58())} />
-            <Row k="You pay" v="~0.02 SOL rent + network fee" />
+            <Row k="Curve" v="Stovia bonding curve (on-chain)" />
+            <Row k="Supply" v="1,000,000,000 · 18 decimals" />
+            <Row k="Trade fee" v={`${(PLATFORM_FEE_BPS + CREATOR_FEE_BPS) / 100}% total`} />
+            <Row k="Creator (you)" v={`${CREATOR_FEE_BPS / 100}% per trade`} />
+            <Row k="Stovia" v={`${PLATFORM_FEE_BPS / 100}% per trade`} />
+            <Row k="Bond" v={bondWei != null ? `${fmtWei(bondWei)} ${NATIVE_SYMBOL} (incl. ${fmtWei(bondFee, 6)} fee)` : "—"} />
+            {COMPANY_WALLET !== "0x0000000000000000000000000000000000000000" && <Row k="Fee wallet" v={shortAddr(COMPANY_WALLET, 6, 4)} />}
+            <Row k="You pay" v={`bond + Elysium gas`} />
           </dl>
         </Panel>
         <div>
-          {!DBC_CONFIG && (
-            <p role="status" className="mb-3 border-l-2 border-gold pl-3 text-sm text-bone-dim">
-              <span className="font-semibold text-bone">Stovia config not created yet.</span> Launches open once the company console creates the Meteora partner config.
+          {!CONTRACT_LIVE && (
+            <p role="status" className="mb-3 flex items-start gap-2 border-l-2 border-gold pl-3 text-sm text-bone-dim">
+              <Hourglass className="mt-0.5 h-4 w-4 shrink-0 text-gold" aria-hidden />
+              <span><span className="font-semibold text-bone">Contract not deployed yet.</span> Launches open once Stovia is live on Elysium.</span>
             </p>
           )}
           <button
             type="button"
             onClick={launch}
-            disabled={wallet.connected && (!valid || busy || !DBC_CONFIG)}
+            disabled={connected && (!valid || busy)}
             className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-sm bg-gold px-6 font-display text-base font-bold tracking-tight text-ink transition hover:bg-gold-hot focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {!wallet.connected ? (
+            {!connected ? (
               <>
                 <Wallet className="h-4 w-4" aria-hidden /> Connect wallet to continue
               </>
             ) : busy ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> {phase.label}
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> {stepLabel(phase.step)}
               </>
             ) : (
-              <>Launch ${ticker || "token"} on mainnet</>
+              <>Launch ${ticker || "token"} on Elysium</>
             )}
           </button>
+          {phase.s === "busy" && phase.hash && <p className="mt-3"><TxLink hash={phase.hash} label="Pending · view transaction" /></p>}
+          {phase.s === "soon" && (
+            <p role="status" className="mt-3 border-l-2 border-gold pl-3 text-sm text-bone-dim">
+              <span className="font-semibold text-bone">Contract launching soon on Elysium.</span> Nothing was signed or sent.
+            </p>
+          )}
           {phase.s === "error" && (
             <p role="alert" className="mt-3 break-words border-l-2 border-blood-hot pl-3 text-sm text-bone">
               {phase.msg}

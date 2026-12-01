@@ -1,4 +1,4 @@
-export type SectionKey = "launch" | "markets" | "bets" | "portfolio" | "creator" | "leaderboard" | "vault";
+export type SectionKey = "launch" | "markets" | "bets" | "portfolio" | "creator" | "leaderboard";
 
 export type Section = {
   key: SectionKey;
@@ -43,7 +43,7 @@ export const SECTIONS: Section[] = [
     label: "Sealed bets",
     title: "Sealed",
     accent: "until the end.",
-    pitch: "Bet it survives or bet it dies. Side committed, amount ringed — nobody sees your hand.",
+    pitch: "Bet it survives or bet it dies. Your side stays sealed until the deadline — nobody sees your hand.",
     cta: "Place a sealed bet",
     tone: "gold",
     tag: "Bet",
@@ -80,17 +80,6 @@ export const SECTIONS: Section[] = [
     cta: "Open leaderboard",
     tone: "blood",
     tag: "Rank",
-  },
-  {
-    key: "vault",
-    href: "/app/vault",
-    label: "Private vault",
-    title: "Private",
-    accent: "out of sight.",
-    pitch: "Shield SOL into Helius Privacy Rings, hold it unseen, withdraw it whenever you like. Your wallet, your keys.",
-    cta: "Open private vault",
-    tone: "gold",
-    tag: "Shield",
   },
 ];
 
