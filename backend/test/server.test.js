@@ -14,7 +14,7 @@ async function app() {
 }
 
 test('config: refuses unknown chains unless ALLOW_ANY_CHAIN=1', () => {
-  assert.equal(loadConfig({}).chainId, 99801);
+  assert.equal(loadConfig({}).chainId, 99901);
   assert.equal(loadConfig({ CHAIN_ID: '99901' }).chainName, 'Elysium');
   assert.throws(() => loadConfig({ CHAIN_ID: '1' }), /ALLOW_ANY_CHAIN/);
   assert.equal(loadConfig({ CHAIN_ID: '31337', ALLOW_ANY_CHAIN: '1' }).chainId, 31337);
@@ -25,7 +25,7 @@ test('config: refuses unknown chains unless ALLOW_ANY_CHAIN=1', () => {
 test('routes keep their shapes', async () => {
   const a = await app();
   const health = (await a.inject('/health')).json();
-  assert.deepEqual([health.ok, health.chainId, health.contractDeployed, health.db], [true, 99801, false, 'memory']);
+  assert.deepEqual([health.ok, health.chainId, health.contractDeployed, health.db], [true, 99901, false, 'memory']);
   assert.ok('indexedBlock' in health);
   const cfg = (await a.inject('/config')).json();
   assert.equal(cfg.chain.nativeSymbol, 'HYPE');

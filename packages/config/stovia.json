@@ -1,10 +1,10 @@
 {
-  "_note": "Elysium testnet defaults. stoviaAddress and deployBlock are zero placeholders that contracts/scripts/deploy.ts fills in after a deploy (zero address = not deployed). companyWallet is the company's EVM wallet (treasury and admin). Env vars override these values (NEXT_PUBLIC_* for web; STOVIA_ADDRESS, RPC_URL, CHAIN_ID, DEPLOY_BLOCK for services). The chain id and RPC are UNVERIFIED: check them against Kinetiq's official docs.",
+  "_note": "Elysium mainnet (chain 99901). stoviaAddress and deployBlock are zero placeholders that contracts/scripts/deploy.ts fills in after a deploy (zero address = not deployed). companyWallet is the company's EVM wallet (treasury and admin). Env vars override these values (NEXT_PUBLIC_* for web; STOVIA_ADDRESS, RPC_URL, CHAIN_ID, DEPLOY_BLOCK for services). The chain id and RPC are UNVERIFIED: check them against Kinetiq's official docs.",
   "name": "Stovia",
   "chain": {
-    "id": 99801,
-    "name": "Elysium Testnet",
-    "rpcUrl": "https://testnet-rpc.elysium.kinetiq.xyz",
+    "id": 99901,
+    "name": "Elysium",
+    "rpcUrl": "https://rpc.elysium.kinetiq.xyz",
     "explorerUrl": "",
     "nativeSymbol": "HYPE",
     "nativeDecimals": 18

@@ -6,13 +6,13 @@ import { getAddress, isAddress, zeroAddress } from 'viem';
 
 export const VERSION = '0.2.0';
 
-/** Defaults, mirroring packages/config/stovia.json (Elysium testnet). */
+/** Defaults, mirroring packages/config/stovia.json (Elysium mainnet). */
 export const STOVIA = Object.freeze({
   name: 'Stovia',
   chain: Object.freeze({
-    id: 99801,
-    name: 'Elysium Testnet',
-    rpcUrl: 'https://testnet-rpc.elysium.kinetiq.xyz',
+    id: 99901,
+    name: 'Elysium',
+    rpcUrl: 'https://rpc.elysium.kinetiq.xyz',
     explorerUrl: '',
     nativeSymbol: 'HYPE',
     nativeDecimals: 18,
@@ -28,7 +28,7 @@ export const STOVIA = Object.freeze({
 /** Known Elysium chains. Anything else needs ALLOW_ANY_CHAIN=1 (e.g. a local hardhat node). */
 export const KNOWN_CHAINS = Object.freeze({
   99801: 'Elysium Testnet',
-  99901: 'Elysium', // UNVERIFIED mainnet id (Kinetiq docs disagree)
+  99901: 'Elysium', // mainnet
 });
 
 const DEFAULT_CORS = 'https://www.stovia.xyz,https://stovia.xyz,http://localhost:3100';

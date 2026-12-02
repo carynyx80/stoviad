@@ -1,8 +1,10 @@
 # Deploying Stovia to Elysium
 
-Nothing has been deployed yet. The contract, web, backend and keeper build and test offline. None of them has run against a live Elysium network.
+The contract, web, backend and keeper build and pass their tests offline. Before the first mainnet deploy, none of them had run against a live Elysium network.
 
-Network defaults live in `packages/config/stovia.json` (Elysium testnet, chain id 99801, gas token HYPE with 18 decimals). Every value can be overridden by env vars. The chain id and RPC are **UNVERIFIED**: check them against Kinetiq's official docs before you deploy (see the checklist at the end).
+Network defaults live in `packages/config/stovia.json`: **Elysium mainnet**, chain id 99901, RPC `https://rpc.elysium.kinetiq.xyz`, gas token HYPE with 18 decimals. Every value can be overridden by env vars. Testnet (99801, `https://testnet-rpc.elysium.kinetiq.xyz`) remains available for rehearsals.
+
+The easiest deploy needs no private key: open `/app/admin` on the site, connect the company wallet and click **Deploy contract**. The wallet that signs becomes the owner, and the company wallet is the treasury. Then set `NEXT_PUBLIC_STOVIA_ADDRESS` (Vercel) and `STOVIA_ADDRESS` + `DEPLOY_BLOCK` (Railway) to the result.
 
 ## Roles
 
@@ -13,7 +15,7 @@ Network defaults live in `packages/config/stovia.json` (Elysium testnet, chain i
 | Keeper | Hot wallet used by `resolver/` to pay gas for `poke`, `settle`, `sweep`. No special rights. | no |
 | Stovia contract | Holds all stakes, bonds and curve reserves | **yes** |
 
-## 1. Contracts (Hardhat, Elysium testnet)
+## 1. Contracts (Hardhat, Elysium mainnet)
 
 ```bash
 cd contracts
@@ -21,13 +23,13 @@ npm ci
 npm test                       # local Hardhat network, no RPC needed
 
 export DEPLOYER_PRIVATE_KEY=0x...                                  # never commit it
-export ELYSIUM_TESTNET_RPC=https://testnet-rpc.elysium.kinetiq.xyz # optional, this is the default
+export ELYSIUM_RPC=https://rpc.elysium.kinetiq.xyz # optional, this is the default
 export TREASURY=0x...          # company EVM wallet; defaults to the deployer if unset
-npm run deploy:testnet         # hardhat run scripts/deploy.ts --network elysiumTestnet
+npm run deploy:mainnet         # hardhat run scripts/deploy.ts --network elysium
 ```
 
-- Fund the deployer with testnet HYPE first.
-- `ELYSIUM_TESTNET_CHAIN_ID` overrides the testnet chain id (default 99801). For mainnet use `ELYSIUM_RPC`, `ELYSIUM_CHAIN_ID` and `npm run deploy:mainnet`, only after the checklist below.
+- Fund the deployer with HYPE on Elysium first.
+- `ELYSIUM_CHAIN_ID` overrides the chain id (default 99901). For a testnet rehearsal use `npm run deploy:testnet` (`ELYSIUM_TESTNET_RPC`, chain 99801).
 - The script writes `stoviaAddress` and `deployBlock` into `packages/config/stovia.json` and `web/src/stovia.config.json`. Set `SKIP_CONFIG_WRITE=1` to leave them untouched. Commit the updated config files.
 - Set `companyWallet` in `packages/config/stovia.json` by hand to the company's EVM wallet. The deploy script does not write it.
 
@@ -49,7 +51,7 @@ Project root: `web/`. Environment variables:
 |---|---|
 | `NEXT_PUBLIC_STOVIA_ADDRESS` | deployed Stovia address (zero or unset shows the "contract not deployed yet" state) |
 | `NEXT_PUBLIC_RPC_URL` | Elysium RPC URL |
-| `NEXT_PUBLIC_CHAIN_ID` | `99801` for testnet |
+| `NEXT_PUBLIC_CHAIN_ID` | `99901` (mainnet) |
 | `NEXT_PUBLIC_API_URL` | public URL of the Railway backend |
 | `NEXT_PUBLIC_WC_PROJECT_ID` | optional WalletConnect project id; injected / MetaMask wallets work without it |
 | `NEXT_PUBLIC_EXPLORER_URL` | optional block explorer URL |
@@ -64,7 +66,7 @@ Service root: `backend/`. It indexes contract events and serves the API.
 |---|---|
 | `STOVIA_ADDRESS` | deployed Stovia address |
 | `RPC_URL` | Elysium RPC URL |
-| `CHAIN_ID` | `99801` (other ids are refused unless `ALLOW_ANY_CHAIN=1`) |
+| `CHAIN_ID` | `99901` (other ids are refused unless `ALLOW_ANY_CHAIN=1`) |
 | `DEPLOY_BLOCK` | block the contract was deployed in (indexing starts here) |
 | `COMPANY_WALLET` | company EVM wallet |
 | `CORS_ORIGINS` | comma-separated web origins |
@@ -81,7 +83,7 @@ Service root: `resolver/`. It calls `poke`, `settle` and `sweep`. These are perm
 |---|---|
 | `STOVIA_ADDRESS` | deployed Stovia address (zero = keeper idles) |
 | `RPC_URL` | Elysium RPC URL |
-| `CHAIN_ID` | `99801` |
+| `CHAIN_ID` | `99901` |
 | `KEEPER_PRIVATE_KEY` | hot wallet with a little HYPE for gas; empty = dry-run (logs only). Never commit it. |
 | `WORKER_INTERVAL_MS`, `POKE_ENABLED`, `POKE_INTERVAL_SECS` | optional tuning |
 | `PORT`, `LOG_LEVEL` | optional |

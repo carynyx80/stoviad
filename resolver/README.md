@@ -38,7 +38,7 @@ See `.env.example`. Defaults come from `../packages/config/stovia.json` when the
 
 | Var | Default | Notes |
 |---|---|---|
-| `CHAIN_ID` | shared config | Elysium testnet 99801 |
+| `CHAIN_ID` | shared config | Elysium mainnet 99901 |
 | `RPC_URL` | shared config | Without it, the keeper idles |
 | `STOVIA_ADDRESS` | shared config | The zero address means "not deployed": the keeper idles |
 | `KEEPER_PRIVATE_KEY` | empty | Empty means dry-run |

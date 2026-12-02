@@ -17,8 +17,8 @@ npm test             # node:test, no network
 
 Boots with no database and no reachable RPC: the API serves from the store, and the indexer logs the
 RPC error and retries with exponential backoff (up to 60s). With `STOVIA_ADDRESS` at the zero
-address (not deployed yet) the indexer stays idle and lists are empty. `CHAIN_ID` must be 99801
-(testnet) or 99901 (mainnet) unless `ALLOW_ANY_CHAIN=1`.
+address (not deployed yet) the indexer stays idle and lists are empty. `CHAIN_ID` must be 99901
+(mainnet, default) or 99801 (testnet) unless `ALLOW_ANY_CHAIN=1`.
 
 ## Env
 

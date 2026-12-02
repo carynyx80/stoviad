@@ -62,7 +62,7 @@ Run it again after any contract change.
 
 ```bash
 cp .env.example .env     # then fill in DEPLOYER_PRIVATE_KEY (never commit it)
-TREASURY=0xYourTreasury npm run deploy:testnet   # network elysiumTestnet, chainId 99801
+TREASURY=0xYourTreasury npm run deploy:mainnet   # network elysium, chainId 99901
 TREASURY=0xYourTreasury npm run deploy:mainnet   # network elysium, chainId 99901, needs ELYSIUM_RPC
 ```
 
@@ -72,7 +72,7 @@ TREASURY=0xYourTreasury npm run deploy:mainnet   # network elysium, chainId 9990
 | `TREASURY` | Treasury address. Defaults to the deployer. |
 | `ELYSIUM_TESTNET_RPC` | Defaults to `https://testnet-rpc.elysium.kinetiq.xyz` (unverified). |
 | `ELYSIUM_RPC` | Mainnet RPC. There is no default. |
-| `ELYSIUM_TESTNET_CHAIN_ID` / `ELYSIUM_CHAIN_ID` | Override the chain ids (99801 / 99901). The mainnet id is unverified. |
+| `ELYSIUM_TESTNET_CHAIN_ID` / `ELYSIUM_CHAIN_ID` | Override the chain ids (99801 / 99901). Mainnet RPC defaults to `https://rpc.elysium.kinetiq.xyz`. |
 | `SKIP_CONFIG_WRITE=1` | Deploy without updating the config files. |
 
 After deploying, the script writes `stoviaAddress` and `deployBlock` into `packages/config/stovia.json` and

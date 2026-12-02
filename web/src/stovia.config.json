@@ -1,9 +1,9 @@
 {
   "name": "Stovia",
   "chain": {
-    "id": 99801,
-    "name": "Elysium Testnet",
-    "rpcUrl": "https://testnet-rpc.elysium.kinetiq.xyz",
+    "id": 99901,
+    "name": "Elysium",
+    "rpcUrl": "https://rpc.elysium.kinetiq.xyz",
     "explorerUrl": "",
     "nativeSymbol": "HYPE",
     "nativeDecimals": 18

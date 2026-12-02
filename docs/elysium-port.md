@@ -3,10 +3,10 @@
 Stovia moves from Solana to **Elysium**, Kinetiq's EVM L1 that settles to HyperEVM. Its gas token is **HYPE** (18 decimals).
 
 ## Network (all values configurable; never hard-code outside the config files)
-| | Testnet (default) | Mainnet |
+| | Testnet | Mainnet (default) |
 |---|---|---|
-| chainId | 99801 | 99901 (UNVERIFIED, Kinetiq docs disagree) |
-| RPC | https://testnet-rpc.elysium.kinetiq.xyz (UNVERIFIED) | TBD |
+| chainId | 99801 | 99901 |
+| RPC | https://testnet-rpc.elysium.kinetiq.xyz | https://rpc.elysium.kinetiq.xyz |
 | Native | HYPE, 18 decimals | HYPE |
 | Explorer | TBD (configurable, may be empty) | TBD |
 

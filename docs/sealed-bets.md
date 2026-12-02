@@ -1,6 +1,6 @@
 # Sealed bets on Elysium
 
-Status: implemented in `contracts/contracts/Stovia.sol` against `contracts/contracts/interfaces/IStovia.sol`. Testnet only. Nothing has been audited.
+Status: implemented in `contracts/contracts/Stovia.sol` against `contracts/contracts/interfaces/IStovia.sol`. Elysium mainnet. Nothing has been audited.
 
 ## TL;DR
 
@@ -64,6 +64,6 @@ The side is hidden, but the hash is only as strong as the salt. With a random 32
 
 - **TWAP manipulation.** The outcome uses a time-weighted market cap from launch to the deadline, computed from the bonding curve. Someone with enough HYPE can hold the price up or down for long enough to move the TWAP, especially in thin markets or short durations. `poke()` keeps the TWAP accruing in quiet markets, but it does not stop a well-funded actor.
 - **You can miss the reveal window.** Reveals are only accepted between `deadline` and `revealEnd` (24 h). If you lose your salt or miss the window, your stake is not counted and is swept to the treasury.
-- **Testnet only until audited.** The contract has not been audited. Do not use it with real value.
-- **Elysium details are unverified.** The testnet chain id (99801) and RPC come from early Kinetiq material. The mainnet chain id is unconfirmed (Kinetiq's docs disagree), and finality, gas behaviour and explorer support have not been checked against a live network. All of them are configurable in `packages/config/stovia.json`.
+- **Unaudited on mainnet.** The contract runs on Elysium mainnet but has not been audited. Bugs can lose real funds. Keep markets small until it is audited.
+- **Elysium network.** Mainnet is chain id 99901 with RPC `https://rpc.elysium.kinetiq.xyz` (testnet 99801). Finality and gas behaviour were not measured before launch. All network values are configurable in `packages/config/stovia.json`.
 - **Front-running of trades.** Curve trades are public transactions and can be sandwiched. Use the `minTokensOut` / `minNativeOut` slippage limits.

@@ -19,7 +19,7 @@ chain-specific is hard-coded anywhere else. Env vars override the file:
 | Variable | Purpose |
 |---|---|
 | `NEXT_PUBLIC_STOVIA_ADDRESS` | Stovia contract address. Zero address (the default) = "contract not deployed yet": every transaction button shows a "launching soon" state and nothing is signed. |
-| `NEXT_PUBLIC_CHAIN_ID` | Elysium chain id (default 99801, testnet). |
+| `NEXT_PUBLIC_CHAIN_ID` | Elysium chain id (default 99901, mainnet). |
 | `NEXT_PUBLIC_RPC_URL` | Elysium JSON-RPC URL. |
 | `NEXT_PUBLIC_EXPLORER_URL` | Block explorer base URL (optional; explorer links are hidden when empty). |
 | `NEXT_PUBLIC_API_URL` | Stovia backend/indexer (`/tokens`, `/markets`, `/stats`, `/creators`, `/portfolio`). Optional: without it, markets are read from the contract over RPC. |

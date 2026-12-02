@@ -44,7 +44,7 @@ const config: HardhatUserConfig = {
     },
     elysium: {
       chainId: Number(process.env.ELYSIUM_CHAIN_ID ?? 99901),
-      url: process.env.ELYSIUM_RPC ?? "",
+      url: process.env.ELYSIUM_RPC ?? "https://rpc.elysium.kinetiq.xyz",
       accounts,
     },
   },

@@ -12,8 +12,8 @@ Every token launched on Stovia carries a survival market. Bettors commit a seale
 
 Docs:
 
-- [`docs/deploy.md`](docs/deploy.md) deploying to Elysium testnet, Vercel and Railway
+- [`docs/deploy.md`](docs/deploy.md) deploying to Elysium mainnet, Vercel and Railway
 - [`docs/sealed-bets.md`](docs/sealed-bets.md) how sealed bets work and the trust model
 - [`docs/elysium-port.md`](docs/elysium-port.md) the Elysium port spec shared by all packages
 
-Status: testnet only, unaudited.
+Status: Elysium mainnet, unaudited.
