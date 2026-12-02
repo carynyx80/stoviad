@@ -15,6 +15,7 @@ import { sameAddr } from "@/lib/markets/data";
 import { ContractPanel } from "./ContractPanel";
 import { CurvePanel } from "./CurvePanel";
 import { KeeperPanel } from "./KeeperPanel";
+import { DeployPanel } from "./DeployPanel";
 
 export function AdminConsole() {
   return (
@@ -78,8 +79,9 @@ function Gate() {
   return (
     <div className="space-y-10">
       <p className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.2em] text-gold">
-        <ShieldCheck className="h-4 w-4" aria-hidden /> {owner ? `Owner wallet verified · ${shortAddr(owner, 6, 6)}` : "Contract not deployed · read-only preview"}
+        <ShieldCheck className="h-4 w-4" aria-hidden /> {owner ? `Owner wallet verified · ${shortAddr(owner, 6, 6)}` : "Contract not deployed yet · deploy it below"}
       </p>
+      {!CONTRACT_LIVE && <DeployPanel />}
       <ContractPanel />
       <CurvePanel />
       <KeeperPanel />
