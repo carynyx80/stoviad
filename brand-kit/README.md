@@ -53,3 +53,4 @@ The mark is an italic serif "S" (Instrument Serif Italic, outlined to a path) in
 | `stoxhome-icon.svg` / `stoxhome-icon-1024.png` | App icon and favicon (black rounded tile, heavier rings for small sizes) |
 | `stoxhome-profile-800.png` | X / Telegram / Discord profile picture |
 | `stoxhome-lockup-dark.png`, `stoxhome-lockup-light.png` | Mark + "Stoxhome" wordmark (Instrument Serif), 2400×800 |
+| `stoxhome-x-header-1500x500.png`, `stoxhome-x-header-3000x1000.png` | X (Twitter) header. Source `src/stoxhome-banner.html`, re-render with `node render.cjs stoxhome-banner`. Content stays clear of the avatar (bottom-left) and of the top/bottom strips X crops on mobile. |

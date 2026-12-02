@@ -7,6 +7,7 @@ const { join } = require('node:path');
 
 const here = __dirname;
 const jobs = {
+  'stoxhome-banner': [['stoxhome/stoxhome-x-header-1500x500.png', 1500, 500, 1], ['stoxhome/stoxhome-x-header-3000x1000.png', 1500, 500, 2]],
   banner: [['stovia-x-banner-1500x500.png', 1500, 500, 1], ['stovia-x-banner-3000x1000.png', 1500, 500, 2]],
   launch: [['stovia-launch-1600x900.png', 1600, 900, 1], ['stovia-launch-3200x1800.png', 1600, 900, 2]],
   comeback: [['stovia-comeback-1600x900.png', 1600, 900, 1], ['stovia-comeback-3200x1800.png', 1600, 900, 2]],
