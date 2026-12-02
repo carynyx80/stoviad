@@ -41,3 +41,15 @@ The PNGs are screenshots of the HTML in `src/` (Chromium via Playwright, at devi
 ```bash
 node render.cjs          # needs the `playwright` package and a Chromium
 ```
+
+## Stoxhome logo (`stoxhome/`)
+
+The mark is a house whose roofline is a rising stock chart that breaks out into an arrow ("stocks" + "home"), with a keyhole door for sealed bets. Colours: green `#22c55e`, mint `#e6f5ea`, black `#030604` (on light backgrounds: `#15803d` and black).
+
+| File | Use |
+|---|---|
+| `stoxhome-mark.svg` / `stoxhome-mark-1024.png` | Mark on a transparent background, for dark backgrounds |
+| `stoxhome-mark-on-light.svg` | Mark for white or light backgrounds |
+| `stoxhome-icon.svg` / `stoxhome-icon-1024.png` | App icon and favicon (black rounded tile) |
+| `stoxhome-profile-800.png` | X / Telegram / Discord profile picture |
+| `stoxhome-lockup-dark.png`, `stoxhome-lockup-light.png` | Mark + "Stoxhome" wordmark (Instrument Serif), 2400×800 |
