@@ -11,6 +11,7 @@ export const metadata: Metadata = {
   title: "Stoxhome — sealed survival markets on Elysium",
   description: "The Elysium launchpad where every token carries a sealed survival market. Stakes held by the contract, sides sealed by commit-reveal, settled on-chain.",
   metadataBase: new URL("https://www.stoxhome.xyz"),
+  twitter: { card: "summary_large_image", site: "@stoxhomedot", creator: "@stoxhomedot" },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

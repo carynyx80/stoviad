@@ -14,5 +14,6 @@
   "companyWallet": "0x1006754444502F9359aB1cA637092C65E2769a7B",
   "platformFeeBps": 10,
   "creatorFeeBps": 10,
-  "domain": "www.stoxhome.xyz"
+  "domain": "www.stoxhome.xyz",
+  "twitter": "stoxhomedot"
 }

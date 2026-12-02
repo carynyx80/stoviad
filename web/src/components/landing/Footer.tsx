@@ -1,6 +1,6 @@
 import Link from "next/link";
 import config from "@/stovia.config.json";
-import { Logo } from "./Nav";
+import { Logo, X_URL, XIcon } from "./Nav";
 import { BuiltOnElysium } from "@/components/brand/BuiltOnElysium";
 
 const short = (s: string) => `${s.slice(0, 6)}…${s.slice(-4)}`;
@@ -17,7 +17,7 @@ export default function Footer() {
             Bet on what survives.
           </p>
         </div>
-        <div className="grid grid-cols-2 gap-8 font-mono text-[11px] tracking-[0.2em] text-bone-dim sm:grid-cols-3 lg:col-span-7">
+        <div className="grid grid-cols-2 gap-8 font-mono text-[11px] tracking-[0.2em] text-bone-dim sm:grid-cols-4 lg:col-span-7">
           <div className="space-y-3">
             <div className="text-bone">PRODUCT</div>
             <Link href="/app" className="block hover:text-gold">ENTER APP</Link>
@@ -28,6 +28,12 @@ export default function Footer() {
             <div className="text-bone">PRIVACY</div>
             <a href="#sealed" className="block hover:text-gold">SEALED BETS</a>
             <span className="block">COMMIT-REVEAL</span>
+          </div>
+          <div className="space-y-3">
+            <div className="text-bone">COMMUNITY</div>
+            <a href={X_URL} target="_blank" rel="noreferrer" className="flex items-center gap-2 hover:text-gold">
+              <XIcon className="h-3.5 w-3.5" /> @{config.twitter.toUpperCase()}
+            </a>
           </div>
           <div className="col-span-2 space-y-3 sm:col-span-1">
             <div className="text-bone">CONTRACT</div>
