@@ -1,5 +1,5 @@
 {
-  "_note": "Elysium testnet defaults. stoviaAddress and deployBlock are zero placeholders that contracts/scripts/deploy.ts fills in after a deploy (zero address = not deployed). companyWallet is a zero placeholder that must be set by hand to the company's EVM (0x) wallet before launch. Env vars override these values (NEXT_PUBLIC_* for web; STOVIA_ADDRESS, RPC_URL, CHAIN_ID, DEPLOY_BLOCK for services). The chain id and RPC are UNVERIFIED: check them against Kinetiq's official docs.",
+  "_note": "Elysium testnet defaults. stoviaAddress and deployBlock are zero placeholders that contracts/scripts/deploy.ts fills in after a deploy (zero address = not deployed). companyWallet is the company's EVM wallet (treasury and admin). Env vars override these values (NEXT_PUBLIC_* for web; STOVIA_ADDRESS, RPC_URL, CHAIN_ID, DEPLOY_BLOCK for services). The chain id and RPC are UNVERIFIED: check them against Kinetiq's official docs.",
   "name": "Stovia",
   "chain": {
     "id": 99801,
@@ -11,7 +11,7 @@
   },
   "stoviaAddress": "0x0000000000000000000000000000000000000000",
   "deployBlock": 0,
-  "companyWallet": "0x0000000000000000000000000000000000000000",
+  "companyWallet": "0x1006754444502F9359aB1cA637092C65E2769a7B",
   "platformFeeBps": 10,
   "creatorFeeBps": 10,
   "domain": "www.stovia.xyz"
