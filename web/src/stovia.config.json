@@ -8,8 +8,8 @@
     "nativeSymbol": "HYPE",
     "nativeDecimals": 18
   },
-  "stoviaAddress": "0x0000000000000000000000000000000000000000",
-  "deployBlock": 0,
+  "stoviaAddress": "0x831aa34C6891899e8e1a8934c72D35D72F9dFA42",
+  "deployBlock": 15243772,
   "companyWallet": "0x1006754444502F9359aB1cA637092C65E2769a7B",
   "platformFeeBps": 10,
   "creatorFeeBps": 10,
