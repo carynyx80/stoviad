@@ -1,14 +1,15 @@
 "use client";
 
-import { useState } from "react";
-import { Copy, Rocket } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Copy, RefreshCw, Rocket } from "lucide-react";
 import { useAccount, useConfig, useSwitchChain } from "wagmi";
 import { deployContract, waitForTransactionReceipt } from "wagmi/actions";
-import type { Address, Hex } from "viem";
+import { encodeDeployData, formatEther, type Address, type Hex } from "viem";
+import { publicClient } from "@/lib/chain";
 import { Panel } from "@/components/app/ui";
 import { stoviaAbi } from "@/lib/abi";
 import { stoviaBytecode } from "@/lib/abi/stoviaBytecode";
-import { CHAIN_NAME, COMPANY_WALLET, elysium, explorerTx, NATIVE_SYMBOL } from "@/lib/config";
+import { CHAIN_NAME, COMPANY_WALLET, elysium, explorerTx, NATIVE_SYMBOL, RPC_URL } from "@/lib/config";
 import { errText } from "@/lib/tx";
 import { AddrLink, Busy, btnGhost, btnGold, Note, Row } from "./bits";
 
@@ -16,6 +17,36 @@ type Step = "idle" | "switching" | "signing" | "confirming" | "done" | "error";
 const SAVE_KEY = "stovia:deployed";
 
 type Deployed = { address: Address; block: string; hash: Hex; chainId: number };
+
+/** Result of checking the deploy directly against the Elysium RPC (not through the wallet). */
+type Preflight =
+  | { state: "idle" }
+  | { state: "checking" }
+  | { state: "rpc-error"; message: string }
+  | { state: "ready" | "no-funds" | "will-revert"; rpcChainId: number; block: bigint; balance: bigint; gas?: bigint; cost?: bigint; reason?: string };
+
+const DEPLOY_DATA = encodeDeployData({ abi: stoviaAbi, bytecode: stoviaBytecode, args: [COMPANY_WALLET] });
+const fmt = (wei: bigint) => Number(formatEther(wei)).toLocaleString(undefined, { maximumFractionDigits: 6 });
+
+async function runPreflight(account: Address): Promise<Preflight> {
+  const c = publicClient();
+  let rpcChainId: number, block: bigint, balance: bigint, gasPrice: bigint;
+  try {
+    [rpcChainId, block, balance, gasPrice] = await Promise.all([c.getChainId(), c.getBlockNumber(), c.getBalance({ address: account }), c.getGasPrice()]);
+  } catch (e) {
+    return { state: "rpc-error", message: `Couldn't reach ${RPC_URL}: ${errText(e)}` };
+  }
+  if (rpcChainId !== elysium.id) return { state: "rpc-error", message: `The RPC reports chain ${rpcChainId}, expected ${elysium.id}.` };
+  try {
+    const gas = await c.estimateGas({ account, data: DEPLOY_DATA });
+    const cost = gas * gasPrice;
+    return { state: balance >= cost ? "ready" : "no-funds", rpcChainId, block, balance, gas, cost };
+  } catch (e) {
+    const reason = errText(e);
+    const noFunds = /insufficient funds|exceeds balance|gas required exceeds/i.test(reason) || balance === BigInt(0);
+    return { state: noFunds ? "no-funds" : "will-revert", rpcChainId, block, balance, reason };
+  }
+}
 
 function loadSaved(): Deployed | null {
   try {
@@ -34,23 +65,43 @@ function loadSaved(): Deployed | null {
  */
 export function DeployPanel() {
   const config = useConfig();
-  const { chainId } = useAccount();
+  const { chainId, address } = useAccount();
   const { switchChainAsync } = useSwitchChain();
   const [step, setStep] = useState<Step>("idle");
   const [err, setErr] = useState<string | null>(null);
   const [hash, setHash] = useState<Hex | null>(null);
   const [deployed, setDeployed] = useState<Deployed | null>(() => (typeof window === "undefined" ? null : loadSaved()));
   const [copied, setCopied] = useState(false);
+  const [pre, setPre] = useState<Preflight>({ state: "idle" });
+
+  const check = useCallback(async (): Promise<Preflight> => {
+    if (!address) return { state: "idle" };
+    setPre({ state: "checking" });
+    const r = await runPreflight(address);
+    setPre(r);
+    return r;
+  }, [address]);
+
+  useEffect(() => {
+    if (address && !deployed) void check();
+  }, [address, deployed, check]);
 
   async function run() {
     setErr(null);
     try {
+      const p = await check();
+      if (p.state === "rpc-error" || p.state === "no-funds" || p.state === "will-revert") {
+        setStep("idle");
+        return; // the reason is shown in the network check below
+      }
       if (chainId !== elysium.id) {
         setStep("switching");
         await switchChainAsync({ chainId: elysium.id });
       }
       setStep("signing");
-      const h = await deployContract(config, { abi: stoviaAbi, bytecode: stoviaBytecode, args: [COMPANY_WALLET], chainId: elysium.id });
+      // Pass our own gas limit (+25%) so the wallet does not have to estimate it through its own RPC.
+      const gas = p.state === "ready" && p.gas ? (p.gas * BigInt(125)) / BigInt(100) : undefined;
+      const h = await deployContract(config, { abi: stoviaAbi, bytecode: stoviaBytecode, args: [COMPANY_WALLET], chainId: elysium.id, gas });
       setHash(h);
       setStep("confirming");
       const r = await waitForTransactionReceipt(config, { hash: h, chainId: elysium.id });
@@ -107,8 +158,9 @@ export function DeployPanel() {
             <Row label="Network"><span className="font-mono text-xs text-bone">{CHAIN_NAME} · {elysium.id}</span></Row>
             <Row label="Owner and treasury"><AddrLink addr={COMPANY_WALLET} /></Row>
           </dl>
+          <PreflightView pre={pre} onRecheck={() => void check()} />
           <div className="flex flex-wrap items-center gap-4">
-            <button type="button" onClick={run} disabled={busy} className={btnGold}>
+            <button type="button" onClick={run} disabled={busy || pre.state === "checking"} className={btnGold}>
               <Rocket className="h-4 w-4" aria-hidden /> Deploy contract
             </button>
             {step === "switching" && <Busy label={`Switching to ${CHAIN_NAME}…`} />}
@@ -124,5 +176,37 @@ export function DeployPanel() {
         </div>
       )}
     </Panel>
+  );
+}
+
+function PreflightView({ pre, onRecheck }: { pre: Preflight; onRecheck: () => void }) {
+  if (pre.state === "idle") return null;
+  const recheck = (
+    <button type="button" onClick={onRecheck} className={`${btnGhost} h-9 px-3 text-xs`}>
+      <RefreshCw className="h-3.5 w-3.5" aria-hidden /> Check again
+    </button>
+  );
+  if (pre.state === "checking") return <Busy label={`Checking ${CHAIN_NAME} directly…`} />;
+  if (pre.state === "rpc-error") return <div className="space-y-3"><Note tone="blood">{pre.message}</Note>{recheck}</div>;
+  const facts = (
+    <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+      <Row label="Chain"><span className="font-mono text-xs text-bone">{pre.rpcChainId}</span></Row>
+      <Row label="Latest block"><span className="font-mono text-xs text-bone">{pre.block.toString()}</span></Row>
+      <Row label={`Your ${NATIVE_SYMBOL} on ${CHAIN_NAME}`}><span className="font-mono text-xs text-bone">{fmt(pre.balance)}</span></Row>
+      <Row label="Deploy cost (est.)"><span className="font-mono text-xs text-bone">{pre.cost !== undefined ? `${fmt(pre.cost)} ${NATIVE_SYMBOL}` : "unknown"}</span></Row>
+    </dl>
+  );
+  return (
+    <div className="space-y-3 rounded-sm border border-line p-4">
+      {facts}
+      {pre.state === "ready" && <Note tone="ok">Network check passed. The deploy should go through; your wallet will receive a gas limit from this page.</Note>}
+      {pre.state === "no-funds" && (
+        <Note tone="blood">
+          This wallet doesn&apos;t have enough {NATIVE_SYMBOL} <b>on {CHAIN_NAME}</b> to pay for the deploy{pre.cost !== undefined ? ` (needs about ${fmt(pre.cost)} ${NATIVE_SYMBOL})` : ""}. {NATIVE_SYMBOL} on Hyperliquid or HyperEVM doesn&apos;t count until it is bridged to {CHAIN_NAME} (chain {pre.rpcChainId}). Bridge some over, then check again.
+        </Note>
+      )}
+      {pre.state === "will-revert" && <Note tone="blood">The chain rejected a test run of the deploy: {pre.reason}</Note>}
+      {pre.state !== "ready" && recheck}
+    </div>
   );
 }
