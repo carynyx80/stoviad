@@ -44,12 +44,12 @@ node render.cjs          # needs the `playwright` package and a Chromium
 
 ## Stoxhome logo (`stoxhome/`)
 
-The mark is a house whose roofline is a rising stock chart that breaks out into an arrow ("stocks" + "home"), with a keyhole door for sealed bets. Colours: green `#22c55e`, mint `#e6f5ea`, black `#030604` (on light backgrounds: `#15803d` and black).
+The mark is an italic serif "S" (Instrument Serif Italic, outlined to a path) inside a thin double ring. Green `#22c55e` on black `#030604`; on light backgrounds use `#15803d`. Earlier explorations are in `stoxhome/options/` and `stoxhome/circle-options/` (the chosen one is circle option E).
 
 | File | Use |
 |---|---|
 | `stoxhome-mark.svg` / `stoxhome-mark-1024.png` | Mark on a transparent background, for dark backgrounds |
 | `stoxhome-mark-on-light.svg` | Mark for white or light backgrounds |
-| `stoxhome-icon.svg` / `stoxhome-icon-1024.png` | App icon and favicon (black rounded tile) |
+| `stoxhome-icon.svg` / `stoxhome-icon-1024.png` | App icon and favicon (black rounded tile, heavier rings for small sizes) |
 | `stoxhome-profile-800.png` | X / Telegram / Discord profile picture |
 | `stoxhome-lockup-dark.png`, `stoxhome-lockup-light.png` | Mark + "Stoxhome" wordmark (Instrument Serif), 2400×800 |

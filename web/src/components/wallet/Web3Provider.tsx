@@ -21,7 +21,7 @@ function connectors(): CreateConnectorFn[] {
       walletConnect({
         projectId: WC_PROJECT_ID,
         showQrModal: true,
-        metadata: { name: STOVIA.name, description: "Sealed survival markets on Elysium", url: `https://${STOVIA.domain}`, icons: [`https://${STOVIA.domain}/stovia-mark.svg`] },
+        metadata: { name: STOVIA.name, description: "Sealed survival markets on Elysium", url: `https://${STOVIA.domain}`, icons: [`https://${STOVIA.domain}/stoxhome-mark.svg`] },
       }),
     );
   }
