@@ -94,7 +94,7 @@ export function TxButton({
           <motion.p role="status" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-3 flex items-start gap-2 border-l-2 border-gold pl-3 text-sm text-bone-dim">
             <Hourglass className="mt-0.5 h-4 w-4 shrink-0 text-gold" aria-hidden />
             <span>
-              <span className="font-semibold text-bone">Contract launching soon on Elysium.</span> Nothing was signed or sent — the Stovia contract isn&apos;t deployed yet.
+              <span className="font-semibold text-bone">Contract launching soon on Elysium.</span> Nothing was signed or sent — the Stoxhome contract isn&apos;t deployed yet.
             </span>
           </motion.p>
         )}

@@ -74,7 +74,7 @@ function SealedLedger() {
 const POINTS = [
   { icon: EyeOff, t: "No whale-watching", d: "A big stake lands and nobody knows which way it points. Nothing to dump ahead of." },
   { icon: ShieldCheck, t: "No dev games", d: "Creators can't count the doubters and rug into the gap. The split stays sealed until it's too late to play it." },
-  { icon: Lock, t: "No custodian", d: "Stakes sit in the Stovia contract, not with us. Reveal, settle and claim are all on-chain." },
+  { icon: Lock, t: "No custodian", d: "Stakes sit in the Stoxhome contract, not with us. Reveal, settle and claim are all on-chain." },
 ];
 
 export default function WhySealed() {
@@ -97,7 +97,7 @@ export default function WhySealed() {
           <Reveal delay={0.1}>
             <p className="mt-8 max-w-xl text-lg leading-relaxed text-bone-dim">
               Open prediction markets leak. A visible bet is a signal, and a signal is a trade someone else makes first.
-              On Stovia you bet with a <span className="text-bone">commit-reveal hash</span>: the stake is public,
+              On Stoxhome you bet with a <span className="text-bone">commit-reveal hash</span>: the stake is public,
               the side is sealed until the deadline. Then everyone reveals, and the market settles on-chain.
             </p>
           </Reveal>

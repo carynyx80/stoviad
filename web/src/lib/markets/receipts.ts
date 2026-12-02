@@ -153,7 +153,7 @@ export function downloadReceipt(r: BetReceipt): void {
 
 /** Parse an imported receipt file. Throws a user-facing message on failure. */
 export async function readReceiptFile(file: File): Promise<BetReceipt> {
-  if (file.size > 64_000) throw new Error("That file is too large to be a Stovia bet receipt.");
+  if (file.size > 64_000) throw new Error("That file is too large to be a Stoxhome bet receipt.");
   let json: unknown;
   try {
     json = JSON.parse(await file.text());
@@ -161,6 +161,6 @@ export async function readReceiptFile(file: File): Promise<BetReceipt> {
     throw new Error("That file isn't valid JSON.");
   }
   const r = validateReceipt(json);
-  if (!r) throw new Error("That file isn't a valid Stovia bet receipt (v2, Elysium).");
+  if (!r) throw new Error("That file isn't a valid Stoxhome bet receipt (v2, Elysium).");
   return r;
 }

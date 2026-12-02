@@ -1,4 +1,4 @@
-# Stovia — X (Twitter) profile kit
+# Stoxhome — X (Twitter) profile kit
 
 ## Bio options (X limit: 160 characters)
 
@@ -16,9 +16,9 @@
 
 ## Profile fields
 
-- Name: Stovia
+- Name: Stoxhome
 - Handle idea: @stoviaxyz
-- Website: https://www.stovia.xyz
+- Website: https://www.stoxhome.xyz
 - Location: Elysium
 
 ## Files

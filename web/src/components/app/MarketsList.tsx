@@ -79,7 +79,7 @@ export function MarketsList() {
       {markets.status === "loading" && <Skeleton rows={5} />}
 
       {markets.status === "error" && (
-        <EmptyState title="The arena went dark." body={markets.message || "The Stovia indexer isn't answering right now. Markets will reappear as soon as it's back."}>
+        <EmptyState title="The arena went dark." body={markets.message || "The Stoxhome indexer isn't answering right now. Markets will reappear as soon as it's back."}>
           <button type="button" onClick={markets.reload} className="inline-flex h-11 items-center gap-2 rounded-full border border-line px-5 font-mono text-xs uppercase tracking-[0.16em] text-bone-dim transition hover:border-gold hover:text-gold focus-visible:outline-2 focus-visible:outline-gold">
             <RefreshCw className="h-4 w-4" aria-hidden /> Retry
           </button>

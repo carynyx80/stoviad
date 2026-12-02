@@ -45,7 +45,7 @@ export default function Footer() {
           </span>
           <BuiltOnElysium size="sm" />
           <span>MEMECOINS ARE RISKY. MOST DIE. TRADE WHAT YOU CAN LOSE.</span>
-          <span>&copy; 2026 STOVIA</span>
+          <span>&copy; 2026 STOXHOME</span>
         </div>
       </div>
     </footer>

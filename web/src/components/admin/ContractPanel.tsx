@@ -37,7 +37,7 @@ export function ContractPanel() {
         {CONTRACT_LIVE && cfg.status === "loading" && <Busy label={`Reading ${CHAIN_NAME}…`} />}
         {CONTRACT_LIVE && cfg.status === "error" && <Note tone="blood">RPC error: {cfg.message}</Note>}
         <dl className="mt-5 grid gap-x-8 gap-y-4 sm:grid-cols-2">
-          <Row label="Stovia contract"><AddrLink addr={CONTRACT_LIVE ? STOVIA_ADDRESS : null} /></Row>
+          <Row label="Stoxhome contract"><AddrLink addr={CONTRACT_LIVE ? STOVIA_ADDRESS : null} /></Row>
           <Row label="Chain"><span className="font-mono text-xs text-bone">{CHAIN_NAME} · {CHAIN_ID}</span></Row>
           <Row label="RPC"><span className="break-all font-mono text-xs text-bone">{RPC_URL}</span></Row>
           <Row label="Owner"><AddrLink addr={c?.owner} highlight /></Row>

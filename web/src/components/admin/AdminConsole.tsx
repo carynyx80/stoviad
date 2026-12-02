@@ -35,7 +35,7 @@ export function AdminConsole() {
           <span className="block font-serif text-[clamp(1.5rem,4vw,3rem)] font-normal italic tracking-[-0.02em] text-gold">your wallet, your signature.</span>
         </h1>
         <p className="mt-5 max-w-[60ch] text-base text-bone-dim">
-          Owner actions on the Stovia contract are signed here by the owner wallet in your own browser wallet. Stovia never holds this key, and the contract never lets the owner touch bets or bonds. {CHAIN_NAME} only.
+          Owner actions on the Stoxhome contract are signed here by the owner wallet in your own browser wallet. Stoxhome never holds this key, and the contract never lets the owner touch bets or bonds. {CHAIN_NAME} only.
         </p>
         <div className="mt-10 sm:mt-14">
           <Gate />
@@ -57,7 +57,7 @@ function Gate() {
   if (!mounted || (CONTRACT_LIVE && ownerQ.isLoading)) return <Skeleton rows={3} />;
   if (!isConnected || !address) {
     return (
-      <EmptyState title="Connect the owner wallet" body={owner ? `Only ${shortAddr(owner, 6, 6)} can use this console.` : "Connect the wallet that owns the Stovia contract."}>
+      <EmptyState title="Connect the owner wallet" body={owner ? `Only ${shortAddr(owner, 6, 6)} can use this console.` : "Connect the wallet that owns the Stoxhome contract."}>
         <button type="button" onClick={open} className="inline-flex h-12 items-center gap-2 rounded-full bg-gold px-6 font-bold text-ink transition hover:bg-gold-hot focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold">
           <Wallet className="h-4 w-4" aria-hidden /> Connect wallet
         </button>

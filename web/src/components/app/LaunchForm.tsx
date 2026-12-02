@@ -130,11 +130,11 @@ export function LaunchForm() {
             Survives if it holds <span className="text-bone">{fmtHype(Number.isFinite(targetN) ? targetN : null, 0)} {NATIVE_SYMBOL}</span> market cap after <span className="text-bone">{deadlineLabel}</span>. Otherwise, the NO side eats.
           </p>
           <dl className="mt-6 space-y-2 border-t border-line pt-5 font-mono text-xs">
-            <Row k="Curve" v="Stovia bonding curve (on-chain)" />
+            <Row k="Curve" v="Stoxhome bonding curve (on-chain)" />
             <Row k="Supply" v="1,000,000,000 · 18 decimals" />
             <Row k="Trade fee" v={`${(PLATFORM_FEE_BPS + CREATOR_FEE_BPS) / 100}% total`} />
             <Row k="Creator (you)" v={`${CREATOR_FEE_BPS / 100}% per trade`} />
-            <Row k="Stovia" v={`${PLATFORM_FEE_BPS / 100}% per trade`} />
+            <Row k="Stoxhome" v={`${PLATFORM_FEE_BPS / 100}% per trade`} />
             <Row k="Bond" v={bondWei != null ? `${fmtWei(bondWei)} ${NATIVE_SYMBOL} (incl. ${fmtWei(bondFee, 6)} fee)` : "—"} />
             {COMPANY_WALLET !== "0x0000000000000000000000000000000000000000" && <Row k="Fee wallet" v={shortAddr(COMPANY_WALLET, 6, 4)} />}
             <Row k="You pay" v={`bond + Elysium gas`} />
@@ -144,7 +144,7 @@ export function LaunchForm() {
           {!CONTRACT_LIVE && (
             <p role="status" className="mb-3 flex items-start gap-2 border-l-2 border-gold pl-3 text-sm text-bone-dim">
               <Hourglass className="mt-0.5 h-4 w-4 shrink-0 text-gold" aria-hidden />
-              <span><span className="font-semibold text-bone">Contract not deployed yet.</span> Launches open once Stovia is live on Elysium.</span>
+              <span><span className="font-semibold text-bone">Contract not deployed yet.</span> Launches open once Stoxhome is live on Elysium.</span>
             </p>
           )}
           <button

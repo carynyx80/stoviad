@@ -12,7 +12,7 @@ const STEPS = [
     n: "01",
     title: "Launch",
     accent: "with a bond.",
-    body: `Creators lock ${SYM} behind their own coin and set a market-cap target. Skin in the game, held by the Stovia contract, before the first buy on the built-in bonding curve. Rug it and the bond feeds the people who called it.`,
+    body: `Creators lock ${SYM} behind their own coin and set a market-cap target. Skin in the game, held by the Stoxhome contract, before the first buy on the built-in bonding curve. Rug it and the bond feeds the people who called it.`,
     tag: "CREATOR BOND",
     color: "text-gold",
   },
@@ -53,7 +53,7 @@ export default function HowItWorks() {
             </Reveal>
             <Reveal delay={0.1}>
               <p className="mt-6 max-w-sm text-bone-dim text-lg leading-snug">
-                Memecoins die fast. Stovia turns that fact into a market, and makes the creator stake something on the outcome.
+                Memecoins die fast. Stoxhome turns that fact into a market, and makes the creator stake something on the outcome.
               </p>
             </Reveal>
           </div>

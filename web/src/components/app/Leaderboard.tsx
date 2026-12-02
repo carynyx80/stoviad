@@ -13,7 +13,7 @@ type CreatorRow = Creator;
 
 async function loadCreators(): Promise<Creator[]> {
   const r = await getCreators();
-  if (!r.ok) throw new Error(r.reason === "unset" ? "Rankings will stream in once the Stovia indexer is connected." : "The Stovia indexer isn't answering right now. Rankings will reappear when it's back.");
+  if (!r.ok) throw new Error(r.reason === "unset" ? "Rankings will stream in once the Stoxhome indexer is connected." : "The Stoxhome indexer isn't answering right now. Rankings will reappear when it's back.");
   return r.data;
 }
 import { EmptyState, Skeleton } from "./ui";

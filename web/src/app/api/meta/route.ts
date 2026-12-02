@@ -1,4 +1,4 @@
-// Stateless token metadata JSON for Stovia launches (the ERC20's `uri`, set once at launchToken).
+// Stateless token metadata JSON for Stoxhome launches (the ERC20's `uri`, set once at launchToken).
 // The on-chain URI (immutable) carries name/symbol/image in its query string, so this route
 // stores nothing and its output for a given URI can never change.
 import config from "@/stovia.config.json";
@@ -18,7 +18,7 @@ export function GET(req: Request) {
     name,
     symbol,
     decimals: 18,
-    description: `${name} ($${symbol}), launched on Stovia: sealed survival markets on Elysium. ${SITE}`,
+    description: `${name} ($${symbol}), launched on Stoxhome: sealed survival markets on Elysium. ${SITE}`,
     image,
     external_url: SITE,
   };

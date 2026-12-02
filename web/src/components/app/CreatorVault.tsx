@@ -25,7 +25,7 @@ export function CreatorVault() {
       <Panel kicker="Fee split" title="Where every trade's fee goes">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Split pct={`${CREATOR_FEE_PCT}%`} label="To the creator" tone="gold" />
-          <Split pct={`${PLATFORM_FEE_PCT}%`} label="To the Stovia treasury" />
+          <Split pct={`${PLATFORM_FEE_PCT}%`} label="To the Stoxhome treasury" />
           <Split pct="0%" label="Hidden fees" tone="blood" />
         </div>
       </Panel>
@@ -125,7 +125,7 @@ function Inner({ addr }: { addr: Address }) {
           })}
         </ul>
       )}
-      <p className="mt-5 text-sm text-bone-dim">Creator trading fees accrue in the Stovia contract per token. Claims pay straight to this wallet.</p>
+      <p className="mt-5 text-sm text-bone-dim">Creator trading fees accrue in the Stoxhome contract per token. Claims pay straight to this wallet.</p>
     </Panel>
   );
 }

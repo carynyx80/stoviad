@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Stovia palette: black and green. Dark-only by design. */
+/* Stoxhome palette: black and green. Dark-only by design. */
 :root {
   --ink: #030604;
   --ink-2: #08100b;
@@ -35,7 +35,7 @@ html, body { background: var(--ink); color: var(--bone); }
 body { font-family: var(--font-display), system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
 ::selection { background: var(--gold); color: var(--ink); }
 
-/* ===== Landing (Stovia homepage) ===== */
+/* ===== Landing (Stoxhome homepage) ===== */
 html { scroll-behavior: smooth; }
 .st-grain::before {
   content: "";

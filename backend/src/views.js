@@ -26,7 +26,7 @@ export function deriveStatus({ deadline, revealEnd, settlement }, now = Math.flo
   return 'settleable';
 }
 
-/** What claimWinnings would pay, from the settlement totals (mirrors Stovia._payout). */
+/** What claimWinnings would pay, from the settlement totals (mirrors Stoxhome._payout). */
 export function computePayout(bet, settlement) {
   if (!settlement || !bet?.revealed) return { payoutWei: null, refund: false };
   const amount = big(bet.amount);

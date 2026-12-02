@@ -1,4 +1,4 @@
-// Polling log indexer for the Stovia contract.
+// Polling log indexer for the Stoxhome contract.
 //
 // Each tick:
 //   1. head = eth_blockNumber; safe = head - CONFIRMATIONS (only confirmed blocks are indexed).

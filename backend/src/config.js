@@ -8,7 +8,7 @@ export const VERSION = '0.2.0';
 
 /** Defaults, mirroring packages/config/stovia.json (Elysium mainnet). */
 export const STOVIA = Object.freeze({
-  name: 'Stovia',
+  name: 'Stoxhome',
   chain: Object.freeze({
     id: 99901,
     name: 'Elysium',
@@ -22,7 +22,7 @@ export const STOVIA = Object.freeze({
   companyWallet: zeroAddress,
   platformFeeBps: 10,
   creatorFeeBps: 10,
-  domain: 'www.stovia.xyz',
+  domain: 'www.stoxhome.xyz',
 });
 
 /** Known Elysium chains. Anything else needs ALLOW_ANY_CHAIN=1 (e.g. a local hardhat node). */
@@ -31,7 +31,7 @@ export const KNOWN_CHAINS = Object.freeze({
   99901: 'Elysium', // mainnet
 });
 
-const DEFAULT_CORS = 'https://www.stovia.xyz,https://stovia.xyz,http://localhost:3100';
+const DEFAULT_CORS = 'https://www.stoxhome.xyz,https://stoxhome.xyz,http://localhost:3100';
 
 const emptyToUndef = (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
 const opt = (schema) => z.preprocess(emptyToUndef, schema);

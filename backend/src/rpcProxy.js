@@ -29,7 +29,7 @@ export async function rpcProxy(app, { cfg }) {
     const forward = [];
     for (const c of calls) {
       if (RPC_ALLOWLIST.has(c.method)) forward.push({ jsonrpc: '2.0', id: c.id ?? null, method: c.method, params: c.params ?? [] });
-      else rejected.set(c, rpcError(c.id, -32601, `method ${c.method} not allowed by the Stovia RPC proxy`));
+      else rejected.set(c, rpcError(c.id, -32601, `method ${c.method} not allowed by the Stoxhome RPC proxy`));
     }
     let results = [];
     if (forward.length) {

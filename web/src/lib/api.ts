@@ -1,5 +1,5 @@
 /**
- * Stovia backend (indexer) client. Same routes as before: /tokens /markets /stats /creators
+ * Stoxhome backend (indexer) client. Same routes as before: /tokens /markets /stats /creators
  * /portfolio. Addresses are 0x hex; amounts are decimal wei strings. Normalizers are loose
  * (several field spellings accepted) so a backend shape change degrades gracefully.
  */

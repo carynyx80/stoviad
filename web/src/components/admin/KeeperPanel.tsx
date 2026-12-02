@@ -44,7 +44,7 @@ export function KeeperPanel() {
         </span>
       }
     >
-      <p className="text-sm text-bone-dim">Settle and sweep are permissionless: any wallet can send them, so markets never wait on Stovia.</p>
+      <p className="text-sm text-bone-dim">Settle and sweep are permissionless: any wallet can send them, so markets never wait on Stoxhome.</p>
       <div className="mt-5 space-y-6">
         {markets.status === "loading" && <Busy label="Loading markets…" />}
         {markets.status === "error" && <Note tone="blood">{markets.message}</Note>}

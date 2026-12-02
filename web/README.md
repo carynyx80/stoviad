@@ -1,7 +1,7 @@
-# Stovia web
+# Stoxhome web
 
-Next.js 15 app for Stovia on **Elysium** (Kinetiq's EVM L1, settling to HyperEVM; gas token HYPE, 18 decimals).
-Wallets connect through wagmi v2 + viem v2. Every write goes straight from the user's wallet to the `Stovia`
+Next.js 15 app for Stoxhome on **Elysium** (Kinetiq's EVM L1, settling to HyperEVM; gas token HYPE, 18 decimals).
+Wallets connect through wagmi v2 + viem v2. Every write goes straight from the user's wallet to the `Stoxhome`
 contract: no operator ever holds funds.
 
 ```bash
@@ -18,11 +18,11 @@ chain-specific is hard-coded anywhere else. Env vars override the file:
 
 | Variable | Purpose |
 |---|---|
-| `NEXT_PUBLIC_STOVIA_ADDRESS` | Stovia contract address. Zero address (the default) = "contract not deployed yet": every transaction button shows a "launching soon" state and nothing is signed. |
+| `NEXT_PUBLIC_STOVIA_ADDRESS` | Stoxhome contract address. Zero address (the default) = "contract not deployed yet": every transaction button shows a "launching soon" state and nothing is signed. |
 | `NEXT_PUBLIC_CHAIN_ID` | Elysium chain id (default 99901, mainnet). |
 | `NEXT_PUBLIC_RPC_URL` | Elysium JSON-RPC URL. |
 | `NEXT_PUBLIC_EXPLORER_URL` | Block explorer base URL (optional; explorer links are hidden when empty). |
-| `NEXT_PUBLIC_API_URL` | Stovia backend/indexer (`/tokens`, `/markets`, `/stats`, `/creators`, `/portfolio`). Optional: without it, markets are read from the contract over RPC. |
+| `NEXT_PUBLIC_API_URL` | Stoxhome backend/indexer (`/tokens`, `/markets`, `/stats`, `/creators`, `/portfolio`). Optional: without it, markets are read from the contract over RPC. |
 | `NEXT_PUBLIC_WC_PROJECT_ID` | WalletConnect project id. WalletConnect is offered only when this is set; injected wallets and MetaMask always work. |
 
 ## How it maps to the contract (`contracts/contracts/interfaces/IStovia.sol`)

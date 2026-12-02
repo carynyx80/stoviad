@@ -75,7 +75,7 @@ export function Slideshow() {
   return (
     <section
       aria-roledescription="carousel"
-      aria-label="Stovia app sections"
+      aria-label="Stoxhome app sections"
       className="relative flex h-[calc(100dvh-96px)] min-h-[560px] flex-col overflow-hidden bg-ink"
       onWheel={onWheel}
     >

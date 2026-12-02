@@ -1,6 +1,6 @@
 /**
  * Market model shared by every app view. A market's id is its token (ERC20) address.
- * Source: the Stovia backend when NEXT_PUBLIC_API_URL is set (joins /markets with /tokens),
+ * Source: the Stoxhome backend when NEXT_PUBLIC_API_URL is set (joins /markets with /tokens),
  * otherwise the contract itself (tokenCount / allTokens / getMarket) over the Elysium RPC.
  */
 import { zeroAddress, type Address } from "viem";
@@ -148,7 +148,7 @@ async function chainMarkets(limit = 200): Promise<StoviaMarket[]> {
 
 /* ---------------- public loaders ---------------- */
 
-const noSource = () => new DataError("Markets will stream in once the Stovia indexer is connected or the contract is deployed on Elysium.");
+const noSource = () => new DataError("Markets will stream in once the Stoxhome indexer is connected or the contract is deployed on Elysium.");
 
 export async function getMarkets(): Promise<StoviaMarket[]> {
   if (apiConfigured()) {
@@ -176,7 +176,7 @@ export async function getMarkets(): Promise<StoviaMarket[]> {
       }
       return out;
     }
-    if (!CONTRACT_LIVE) throw new DataError("The Stovia indexer isn't answering right now.");
+    if (!CONTRACT_LIVE) throw new DataError("The Stoxhome indexer isn't answering right now.");
   }
   if (CONTRACT_LIVE) return chainMarkets();
   throw noSource();

@@ -1,4 +1,4 @@
-// Stovia event decoding (viem) and projection into typed rows.
+// Stoxhome event decoding (viem) and projection into typed rows.
 // Pure functions, no network: shared by the indexer, both stores, the seed script and tests.
 import { decodeEventLog, getAddress } from 'viem';
 import { stoviaAbi } from './abi.js';

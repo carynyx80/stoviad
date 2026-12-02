@@ -1,6 +1,6 @@
 {
   "_note": "Elysium mainnet (chain 99901). stoviaAddress and deployBlock are zero placeholders that contracts/scripts/deploy.ts fills in after a deploy (zero address = not deployed). companyWallet is the company's EVM wallet (treasury and admin). Env vars override these values (NEXT_PUBLIC_* for web; STOVIA_ADDRESS, RPC_URL, CHAIN_ID, DEPLOY_BLOCK for services). The chain id and RPC are UNVERIFIED: check them against Kinetiq's official docs.",
-  "name": "Stovia",
+  "name": "Stoxhome",
   "chain": {
     "id": 99901,
     "name": "Elysium",
@@ -14,5 +14,5 @@
   "companyWallet": "0x1006754444502F9359aB1cA637092C65E2769a7B",
   "platformFeeBps": 10,
   "creatorFeeBps": 10,
-  "domain": "www.stovia.xyz"
+  "domain": "www.stoxhome.xyz"
 }

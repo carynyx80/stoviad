@@ -1,5 +1,5 @@
 /**
- * Typed builders for every user-facing Stovia write. Pass the result to useStoviaTx().
+ * Typed builders for every user-facing Stoxhome write. Pass the result to useStoviaTx().
  * No operator, no resolver API: each call goes straight from the wallet to the contract.
  */
 import { parseEventLogs, type Address, type Hex, type TransactionReceipt } from "viem";

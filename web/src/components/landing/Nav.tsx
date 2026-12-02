@@ -9,7 +9,7 @@ export default function Nav() {
   return (
     <header className="sticky top-0 z-40 border-b border-line/80 bg-ink/75 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between px-5 sm:px-8 lg:px-12">
-        <Link href="/" aria-label="Stovia home">
+        <Link href="/" aria-label="Stoxhome home">
           <Logo />
         </Link>
         <nav className="hidden md:flex items-center gap-8 font-mono text-[11px] tracking-[0.25em] text-bone-dim">

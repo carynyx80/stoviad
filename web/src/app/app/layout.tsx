@@ -3,7 +3,7 @@ import { Web3Provider } from "@/components/wallet/Web3Provider";
 import { ConnectBar } from "@/components/wallet/ConnectBar";
 
 export const metadata: Metadata = {
-  title: "Stovia App — launch, bet, survive",
+  title: "Stoxhome App — launch, bet, survive",
   description: "Launch memecoins with sealed survival markets on Elysium. Paid in HYPE, settled on-chain.",
 };
 

@@ -1,5 +1,5 @@
 // Keeper core: a pure decision function plus the chain I/O that applies it.
-// Every call the keeper makes (poke, settle, sweep) is permissionless on the Stovia contract; the
+// Every call the keeper makes (poke, settle, sweep) is permissionless on the Stoxhome contract; the
 // keeper wallet only pays gas and never holds user funds.
 import { createPublicClient, createWalletClient, defineChain, http } from "viem";
 import { stoviaAbi } from "./abi.js";
@@ -7,7 +7,7 @@ import { stoviaAbi } from "./abi.js";
 export const Status = Object.freeze({ Open: 0, Survived: 1, Died: 2 });
 const PAGE = 200n;
 
-/** Native amount `sweep` would move to the treasury right now (mirrors Stovia.sweep). */
+/** Native amount `sweep` would move to the treasury right now (mirrors Stoxhome.sweep). */
 export function sweepableAmount(m) {
   if (Number(m.status) === Status.Open || m.swept) return 0n;
   let amount = BigInt(m.committedTotal) - BigInt(m.revealedTotal);

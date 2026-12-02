@@ -1,5 +1,5 @@
 /**
- * Built-in Stovia bonding curve (constant product on virtual reserves, see IStovia.sol).
+ * Built-in Stoxhome bonding curve (constant product on virtual reserves, see IStovia.sol).
  * Quotes come from the contract (quoteBuy / quoteSell); the local math below mirrors the
  * spec formulas exactly (integer division, bigint) and is used before the contract answers,
  * for previews on the launch form, and when the RPC is unreachable.

@@ -130,7 +130,7 @@ export function BetForm() {
 
   const onSeal = async () => {
     if (!addr) return open();
-    if (!CONTRACT_LIVE) return setRun({ busy: false, info: "The Stovia contract isn't deployed on Elysium yet. Nothing was signed or sent." });
+    if (!CONTRACT_LIVE) return setRun({ busy: false, info: "The Stoxhome contract isn't deployed on Elysium yet. Nothing was signed or sent." });
     if (!m || !token || phase !== "open" || !side) return;
     const wei = parseHypeInput(amount);
     if (wei === null || wei <= BigInt(0)) return setRun({ busy: false, error: `Enter an amount in ${NATIVE_SYMBOL} (up to 18 decimals).` });
@@ -202,7 +202,7 @@ export function BetForm() {
     try {
       const r = await readReceiptFile(file);
       if (addr && !sameAddr(r.wallet, addr)) throw new Error(`This receipt belongs to wallet ${shortAddr(r.wallet, 6, 4)}. Connect that wallet to use it.`);
-      if (r.chainId !== CHAIN_ID) throw new Error(`This receipt is for chain ${r.chainId}; Stovia is on chain ${CHAIN_ID}.`);
+      if (r.chainId !== CHAIN_ID) throw new Error(`This receipt is for chain ${r.chainId}; Stoxhome is on chain ${CHAIN_ID}.`);
       const existing = loadReceipt(r.wallet, r.token);
       const merged = existing && atLeast(existing.stage, r.stage) && existing.salt === r.salt ? existing : r;
       imported.current = merged;
@@ -277,7 +277,7 @@ export function BetForm() {
 
         {!addr ? (
           <Panel kicker="Your sealed bet" title="Connect to bet">
-            <p className="text-bone-dim">Your wallet seals the commitment and sends the stake straight to the Stovia contract. Nobody else ever holds your funds.</p>
+            <p className="text-bone-dim">Your wallet seals the commitment and sends the stake straight to the Stoxhome contract. Nobody else ever holds your funds.</p>
             <button type="button" onClick={open} className="mt-5 inline-flex h-12 items-center gap-2 rounded-sm bg-gold px-6 font-display font-bold text-ink transition hover:bg-gold-hot focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold">
               <Wallet className="h-4 w-4" aria-hidden /> Connect wallet
             </button>
@@ -357,7 +357,7 @@ export function BetForm() {
                 </div>
               </fieldset>
 
-              <Field label={`Amount (${NATIVE_SYMBOL})`} htmlFor="b-amount" hint="Sent to the Stovia contract with your commitment. The amount is public; your side is not.">
+              <Field label={`Amount (${NATIVE_SYMBOL})`} htmlFor="b-amount" hint="Sent to the Stoxhome contract with your commitment. The amount is public; your side is not.">
                 <input id="b-amount" inputMode="decimal" autoComplete="off" className={`${inputCls} font-mono text-lg`} value={amount} onChange={(e) => setAmount(e.target.value.replace(",", "."))} placeholder="0.00" disabled={!m || phase !== "open"} />
                 <div className="mt-2 flex flex-wrap gap-2">
                   {QUICK.map((q) => (
@@ -383,7 +383,7 @@ export function BetForm() {
               Your browser hashes <span className="font-mono text-bone">token + wallet + side + secret salt</span>. YES and NO look identical on-chain until you reveal.
             </Step>
             <Step icon={<Lock className="h-5 w-5" />} n="02" title="Stake on-chain">
-              The {NATIVE_SYMBOL} goes straight into the Stovia contract with your commitment. Amounts are public; sides stay sealed. No operator ever holds the funds.
+              The {NATIVE_SYMBOL} goes straight into the Stoxhome contract with your commitment. Amounts are public; sides stay sealed. No operator ever holds the funds.
             </Step>
             <Step icon={<Eye className="h-5 w-5" />} n="03" title="Reveal, then claim">
               After the deadline you reveal with your receipt. Winners split the losing side plus a dead token&apos;s bond; unrevealed stakes go to the treasury.
@@ -391,7 +391,7 @@ export function BetForm() {
           </ol>
           <div className="mt-7 flex items-start gap-2 border-t border-line pt-5 font-mono text-[11px] leading-relaxed text-bone-dim">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-gold" aria-hidden />
-            <span>Stovia contract {CONTRACT_LIVE ? shortAddr(STOVIA_ADDRESS, 6, 4) : "not deployed yet"} · Elysium chain {CHAIN_ID}</span>
+            <span>Stoxhome contract {CONTRACT_LIVE ? shortAddr(STOVIA_ADDRESS, 6, 4) : "not deployed yet"} · Elysium chain {CHAIN_ID}</span>
           </div>
         </Panel>
 

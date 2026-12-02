@@ -1,14 +1,14 @@
 # Sealed bets on Elysium
 
-Status: implemented in `contracts/contracts/Stovia.sol` against `contracts/contracts/interfaces/IStovia.sol`. Elysium mainnet. Nothing has been audited.
+Status: implemented in `contracts/contracts/Stoxhome.sol` against `contracts/contracts/interfaces/IStovia.sol`. Elysium mainnet. Nothing has been audited.
 
 ## TL;DR
 
-- A sealed bet is a **commit-reveal** bet. You lock your stake in the Stovia contract together with a hash of your side. Nobody can read the side until you reveal it after the deadline.
+- A sealed bet is a **commit-reveal** bet. You lock your stake in the Stoxhome contract together with a hash of your side. Nobody can read the side until you reveal it after the deadline.
 - **Private until reveal:** which side you took (SURVIVE or DIE).
 - **Public from the start:** your address, the token, and the stake amount (it is `msg.value`).
 - **Custody is on-chain.** The contract holds every stake, bond and curve balance. No operator, resolver or company wallet holds user funds.
-- **Settlement is permissionless.** Anyone can call `settle(token)` once the reveal window closes. The Stovia keeper (`resolver/`) does this automatically, but it has no special rights.
+- **Settlement is permissionless.** Anyone can call `settle(token)` once the reveal window closes. The Stoxhome keeper (`resolver/`) does this automatically, but it has no special rights.
 
 ## Lifecycle
 
@@ -52,11 +52,11 @@ Binding the token and the bettor into the hash means a commitment cannot be copi
 | Side | **sealed** (only the hash is on-chain) | public |
 | Running SURVIVE / DIE totals | not known to anyone | public |
 
-The side is hidden, but the hash is only as strong as the salt. With a random 32-byte salt it cannot be brute-forced. Stake sizes and timing are visible, so a large bet placed right after news can still hint at a side. Stovia does not hide amounts on EVM.
+The side is hidden, but the hash is only as strong as the salt. With a random 32-byte salt it cannot be brute-forced. Stake sizes and timing are visible, so a large bet placed right after news can still hint at a side. Stoxhome does not hide amounts on EVM.
 
 ## Trust model
 
-- **The contract holds the funds.** Stakes, bonds, curve reserves and fee accruals all live in the Stovia contract. Fees accrue to the treasury and the creator and are withdrawn through explicit calls.
+- **The contract holds the funds.** Stakes, bonds, curve reserves and fee accruals all live in the Stoxhome contract. Fees accrue to the treasury and the creator and are withdrawn through explicit calls.
 - **No trusted resolver.** `settle`, `poke` and `sweep` are permissionless. The keeper is a convenience that pays gas. If it stops, anyone can call these functions.
 - **The owner (OZ `Ownable2Step`)** can change fees (capped at `MAX_FEE_BPS` = 5%), curve parameters for new launches, the treasury and the keeper address. The owner cannot move user stakes. Use a multisig for the owner before mainnet.
 

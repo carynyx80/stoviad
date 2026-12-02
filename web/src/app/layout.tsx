@@ -8,9 +8,9 @@ const serif = Instrument_Serif({ variable: "--font-serif", subsets: ["latin"], w
 const mono = JetBrains_Mono({ variable: "--font-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Stovia — sealed survival markets on Elysium",
+  title: "Stoxhome — sealed survival markets on Elysium",
   description: "The Elysium launchpad where every token carries a sealed survival market. Stakes held by the contract, sides sealed by commit-reveal, settled on-chain.",
-  metadataBase: new URL("https://www.stovia.xyz"),
+  metadataBase: new URL("https://www.stoxhome.xyz"),
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

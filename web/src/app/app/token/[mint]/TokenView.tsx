@@ -57,7 +57,7 @@ export function TokenView({ mint, launchTx }: { mint: string; launchTx?: string 
           {!token ? (
             <EmptyState title="Not a token address" body="That doesn't look like an Elysium (0x…) token address." />
           ) : !CONTRACT_LIVE && !apiConfigured() ? (
-            <EmptyState title="Contract not deployed yet" body="Trading opens once the Stovia contract is live on Elysium." />
+            <EmptyState title="Contract not deployed yet" body="Trading opens once the Stoxhome contract is live on Elysium." />
           ) : state.status === "loading" ? (
             <Skeleton rows={3} />
           ) : state.status === "error" ? (
@@ -136,11 +136,11 @@ function Ready({ m, symbol, onTraded }: { m: StoviaMarket; symbol: string; onTra
           <dl className="space-y-2 font-mono text-xs">
             <Addr k="Token" v={m.token} />
             {m.creator && <Addr k="Creator" v={m.creator} />}
-            <Addr k="Stovia contract" v={STOVIA_ADDRESS} />
+            <Addr k="Stoxhome contract" v={STOVIA_ADDRESS} />
             <div className="flex justify-between gap-3">
               <dt className="uppercase tracking-[0.14em] text-bone-dim">Fees</dt>
               <dd className="text-bone">
-                {PLATFORM_FEE_PCT + CREATOR_FEE_PCT}% · creator {CREATOR_FEE_PCT}% · Stovia {PLATFORM_FEE_PCT}%
+                {PLATFORM_FEE_PCT + CREATOR_FEE_PCT}% · creator {CREATOR_FEE_PCT}% · Stoxhome {PLATFORM_FEE_PCT}%
               </dd>
             </div>
           </dl>

@@ -28,7 +28,7 @@ function loadSaved(): Deployed | null {
 }
 
 /**
- * One-time, in-browser deploy of the Stovia contract. The connected wallet (the company wallet)
+ * One-time, in-browser deploy of the Stoxhome contract. The connected wallet (the company wallet)
  * signs the deploy, so it becomes owner(); the treasury is set to the same wallet. No private key
  * ever leaves the wallet extension.
  */
@@ -69,7 +69,7 @@ export function DeployPanel() {
     }
   }
 
-  const summary = deployed ? `Stovia contract: ${deployed.address}\nDeploy block: ${deployed.block}\nTx: ${deployed.hash}` : "";
+  const summary = deployed ? `Stoxhome contract: ${deployed.address}\nDeploy block: ${deployed.block}\nTx: ${deployed.hash}` : "";
   async function copy() {
     try {
       await navigator.clipboard.writeText(summary);
@@ -84,7 +84,7 @@ export function DeployPanel() {
   const txUrl = hash ? explorerTx(hash) : null;
 
   return (
-    <Panel kicker="One-time setup" title={`Deploy Stovia to ${CHAIN_NAME}`}>
+    <Panel kicker="One-time setup" title={`Deploy Stoxhome to ${CHAIN_NAME}`}>
       {deployed ? (
         <div className="space-y-5">
           <Note tone="ok">Deployed. Send the contract address and block below to your developer so the site and services can be pointed at it.</Note>
@@ -101,7 +101,7 @@ export function DeployPanel() {
       ) : (
         <div className="space-y-5">
           <p className="max-w-[65ch] text-sm text-bone-dim">
-            This deploys the Stovia contract from the connected wallet. That wallet becomes the contract owner, and fees go to it as treasury. Your wallet will ask to add or switch to {CHAIN_NAME} (chain {elysium.id}) and then to confirm one transaction. It needs a little {NATIVE_SYMBOL} for gas. Do this once.
+            This deploys the Stoxhome contract from the connected wallet. That wallet becomes the contract owner, and fees go to it as treasury. Your wallet will ask to add or switch to {CHAIN_NAME} (chain {elysium.id}) and then to confirm one transaction. It needs a little {NATIVE_SYMBOL} for gas. Do this once.
           </p>
           <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Row label="Network"><span className="font-mono text-xs text-bone">{CHAIN_NAME} · {elysium.id}</span></Row>

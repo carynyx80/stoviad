@@ -7,7 +7,7 @@ import { simulateContract, waitForTransactionReceipt, writeContract } from "wagm
 import { stoviaAbi } from "@/lib/abi";
 import { CONTRACT_LIVE, elysium, STOVIA_ADDRESS } from "@/lib/config";
 
-/** Every state-changing Stovia call, typed loosely at this one boundary. */
+/** Every state-changing Stoxhome call, typed loosely at this one boundary. */
 export type StoviaCall = {
   functionName:
     | "launchToken"
@@ -36,7 +36,7 @@ export const stepLabel = (s: TxStep) =>
 
 export class NotDeployedError extends Error {
   constructor() {
-    super("The Stovia contract isn't deployed on Elysium yet. Nothing was signed or sent.");
+    super("The Stoxhome contract isn't deployed on Elysium yet. Nothing was signed or sent.");
     this.name = "NotDeployedError";
   }
 }
@@ -69,7 +69,7 @@ export function errText(e: unknown): string {
 export const txHashOf = (e: unknown): Hex | undefined => (e instanceof TxFailedError ? e.hash : undefined);
 
 /**
- * Send a Stovia contract call from the connected wallet: switch to Elysium if needed,
+ * Send a Stoxhome contract call from the connected wallet: switch to Elysium if needed,
  * simulate (surfaces revert reasons before signing), sign, then wait for the receipt.
  */
 export function useStoviaTx() {

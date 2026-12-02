@@ -1,4 +1,4 @@
-/** Owner-only Stovia actions and the contract config read used by the admin console. */
+/** Owner-only Stoxhome actions and the contract config read used by the admin console. */
 import type { Address } from "viem";
 import { stoviaAbi } from "@/lib/abi";
 import { publicClient } from "@/lib/chain";

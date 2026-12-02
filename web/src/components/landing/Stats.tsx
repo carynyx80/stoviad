@@ -23,7 +23,7 @@ export default function Stats() {
           </span>
         </h2>
         <p className="lg:col-span-4 max-w-sm text-lg leading-snug text-bone-dim lg:justify-self-end">
-          Everyone already knows it. Stovia is the first launchpad that lets you{" "}
+          Everyone already knows it. Stoxhome is the first launchpad that lets you{" "}
           <span className="font-serif italic text-gold text-[1.15em]">price it in</span>, on every single launch.
         </p>
       </div>

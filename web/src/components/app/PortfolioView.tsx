@@ -53,7 +53,7 @@ async function loadPortfolio(addr: string): Promise<Portfolio> {
   const r = await getPortfolio(addr);
   if (r.ok) return r.data;
   if (r.reason === "unset") return { bets: [], launches: [] };
-  throw new Error("The Stovia indexer isn't answering right now.");
+  throw new Error("The Stoxhome indexer isn't answering right now.");
 }
 
 type Action = { kind: "reveal" | "claim" | "missing" | "finish" | "none"; text: string };
@@ -141,7 +141,7 @@ function Inner({ addr }: { addr: Address }) {
 
       {(markets.status === "error" || portfolio.status === "error") && (
         <p role="status" className="flex flex-wrap items-center gap-3 border-l-2 border-blood-hot pl-3 text-sm text-bone-dim">
-          {markets.status === "error" ? markets.message : "The Stovia indexer isn't answering, so some positions may be missing."} Local receipts are still shown.
+          {markets.status === "error" ? markets.message : "The Stoxhome indexer isn't answering, so some positions may be missing."} Local receipts are still shown.
           <button type="button" onClick={() => { markets.reload(); portfolio.reload(); chain.reload(); }} className="inline-flex items-center gap-1 font-mono text-xs uppercase tracking-[0.14em] text-gold hover:text-gold-hot">
             <RefreshCw className="h-3.5 w-3.5" aria-hidden /> Retry
           </button>

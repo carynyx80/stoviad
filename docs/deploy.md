@@ -1,4 +1,4 @@
-# Deploying Stovia to Elysium
+# Deploying Stoxhome to Elysium
 
 The contract, web, backend and keeper build and pass their tests offline. Before the first mainnet deploy, none of them had run against a live Elysium network.
 
@@ -13,7 +13,7 @@ The easiest deploy needs no private key: open `/app/admin` on the site, connect 
 | Deployer | EVM key that sends the deploy tx and becomes contract `owner` (OZ `Ownable2Step`) | no |
 | Treasury | Receives platform fees and swept unrevealed stakes via `withdrawTreasury()` / `sweep()`. Set it to the company wallet. | no (receives fees only) |
 | Keeper | Hot wallet used by `resolver/` to pay gas for `poke`, `settle`, `sweep`. No special rights. | no |
-| Stovia contract | Holds all stakes, bonds and curve reserves | **yes** |
+| Stoxhome contract | Holds all stakes, bonds and curve reserves | **yes** |
 
 ## 1. Contracts (Hardhat, Elysium mainnet)
 
@@ -39,7 +39,7 @@ Export the ABI after any contract change:
 npm run export-abi
 ```
 
-It compiles and writes the ABI to `packages/config/abi/Stovia.json`, `web/src/lib/abi/stovia.ts`, `backend/src/abi.js` and `resolver/src/abi.js`.
+It compiles and writes the ABI to `packages/config/abi/Stoxhome.json`, `web/src/lib/abi/stovia.ts`, `backend/src/abi.js` and `resolver/src/abi.js`.
 
 Optional owner calls after deploy: `setKeeper(<keeper address>)`, `setTreasury`, `setFees` (capped at 500 bps). Before mainnet, move ownership to a multisig with `transferOwnership` + `acceptOwnership`.
 
@@ -49,7 +49,7 @@ Project root: `web/`. Environment variables:
 
 | Var | Value |
 |---|---|
-| `NEXT_PUBLIC_STOVIA_ADDRESS` | deployed Stovia address (zero or unset shows the "contract not deployed yet" state) |
+| `NEXT_PUBLIC_STOVIA_ADDRESS` | deployed Stoxhome address (zero or unset shows the "contract not deployed yet" state) |
 | `NEXT_PUBLIC_RPC_URL` | Elysium RPC URL |
 | `NEXT_PUBLIC_CHAIN_ID` | `99901` (mainnet) |
 | `NEXT_PUBLIC_API_URL` | public URL of the Railway backend |
@@ -64,7 +64,7 @@ Service root: `backend/`. It indexes contract events and serves the API.
 
 | Var | Value |
 |---|---|
-| `STOVIA_ADDRESS` | deployed Stovia address |
+| `STOVIA_ADDRESS` | deployed Stoxhome address |
 | `RPC_URL` | Elysium RPC URL |
 | `CHAIN_ID` | `99901` (other ids are refused unless `ALLOW_ANY_CHAIN=1`) |
 | `DEPLOY_BLOCK` | block the contract was deployed in (indexing starts here) |
@@ -81,7 +81,7 @@ Service root: `resolver/`. It calls `poke`, `settle` and `sweep`. These are perm
 
 | Var | Value |
 |---|---|
-| `STOVIA_ADDRESS` | deployed Stovia address (zero = keeper idles) |
+| `STOVIA_ADDRESS` | deployed Stoxhome address (zero = keeper idles) |
 | `RPC_URL` | Elysium RPC URL |
 | `CHAIN_ID` | `99901` |
 | `KEEPER_PRIVATE_KEY` | hot wallet with a little HYPE for gas; empty = dry-run (logs only). Never commit it. |

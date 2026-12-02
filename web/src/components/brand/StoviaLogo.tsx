@@ -1,4 +1,4 @@
-// Stovia brand: the "split moon" — a red circle divided by an S curve, one side lit.
+// Stoxhome brand: the "split moon" — a red circle divided by an S curve, one side lit.
 // Black and red only. Thin ring uses the brighter red so it reads on black.
 export const MOON_FILL = "M66 24 A42 42 0 0 1 66 108 A21 21 0 0 1 66 66 A21 21 0 0 0 66 24 Z";
 
@@ -22,10 +22,10 @@ export function StoviaLogo({
   textClassName?: string;
 }) {
   return (
-    <span className={`inline-flex items-center gap-2.5 ${className}`} aria-label="Stovia">
+    <span className={`inline-flex items-center gap-2.5 ${className}`} aria-label="Stoxhome">
       <StoviaMark className={markClassName} />
       <span aria-hidden className={`font-serif leading-none tracking-[0.08em] text-blood-hot ${textClassName}`}>
-        Stovia
+        Stoxhome
       </span>
     </span>
   );

@@ -28,7 +28,7 @@ function connectors(): CreateConnectorFn[] {
   return list;
 }
 
-/** Stovia runs on one chain (Elysium, from config/env). There is intentionally no network picker. */
+/** Stoxhome runs on one chain (Elysium, from config/env). There is intentionally no network picker. */
 export const wagmiConfig = createConfig({
   chains: [elysium],
   connectors: connectors(),

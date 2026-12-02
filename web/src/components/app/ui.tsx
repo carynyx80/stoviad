@@ -41,8 +41,8 @@ export function EmptyState({ title, body, children }: { title: string; body: Rea
 
 export function apiEmptyCopy(reason: Extract<ApiState<unknown>, { status: "empty" }>["reason"], what: string): string {
   if (reason === "empty") return `No ${what} yet. The first ones appear the moment the contract goes live on Elysium.`;
-  if (!apiConfigured() || reason === "unset") return `Live ${what} will stream in once the Stovia indexer is connected.`;
-  return `The Stovia indexer isn't answering right now. ${what[0].toUpperCase()}${what.slice(1)} will reappear automatically.`;
+  if (!apiConfigured() || reason === "unset") return `Live ${what} will stream in once the Stoxhome indexer is connected.`;
+  return `The Stoxhome indexer isn't answering right now. ${what[0].toUpperCase()}${what.slice(1)} will reappear automatically.`;
 }
 
 export function Skeleton({ rows = 4 }: { rows?: number }) {

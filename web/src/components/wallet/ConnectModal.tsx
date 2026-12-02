@@ -100,7 +100,7 @@ function Modal({ onClose }: { onClose: () => void }) {
           ))}
         </ul>
         {error && <p role="alert" className="mt-4 break-words border-l-2 border-blood-hot pl-3 text-sm text-bone">{error}</p>}
-        <p className="mt-5 text-xs text-bone-dim">Stovia never holds your keys or your funds. Stakes and bonds sit in the Stovia contract on-chain.</p>
+        <p className="mt-5 text-xs text-bone-dim">Stoxhome never holds your keys or your funds. Stakes and bonds sit in the Stoxhome contract on-chain.</p>
       </motion.div>
     </motion.div>
   );

@@ -5,7 +5,7 @@ const pct = (bps: number) => `${(bps / 100).toFixed(2)}%`;
 
 export default function Fees() {
   const rows = [
-    { k: "Platform", v: pct(config.platformFeeBps), d: "Keeps the lights on. Accrues to the Stovia treasury, on-chain.", c: "text-gold" },
+    { k: "Platform", v: pct(config.platformFeeBps), d: "Keeps the lights on. Accrues to the Stoxhome treasury, on-chain.", c: "text-gold" },
     { k: "Creator", v: pct(config.creatorFeeBps), d: "Paid to the bonded creator, as long as the coin is breathing.", c: "text-bone" },
   ];
   const total = pct(config.platformFeeBps + config.creatorFeeBps);
