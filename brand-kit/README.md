@@ -54,4 +54,5 @@ The mark is an italic serif "S" (Instrument Serif Italic, outlined to a path) in
 | `stoxhome-profile-800.png` | X / Telegram / Discord profile picture |
 | `stoxhome-lockup-dark.png`, `stoxhome-lockup-light.png` | Mark + "Stoxhome" wordmark (Instrument Serif), 2400×800 |
 | `stoxhome-banner-5x2in-1500x600.png` (300 DPI), `stoxhome-banner-5x2in-3000x1200.png` (600 DPI), `stoxhome-banner-5x2in.pdf` | 5×2 inch banner (5:2, also the X Article cover ratio). Source `src/stoxhome-banner-5x2.html`, re-render with `node render.cjs stoxhome-banner-5x2`. |
+| `stoxhome-launch-post-1600x900.png`, `stoxhome-launch-post-3200x1800.png` | Launch announcement image for X posts (16:9). Source `src/stoxhome-launch.html`, re-render with `node render.cjs stoxhome-launch`. |
 | `stoxhome-x-header-1500x500.png`, `stoxhome-x-header-3000x1000.png` | X (Twitter) header. Source `src/stoxhome-banner.html`, re-render with `node render.cjs stoxhome-banner`. Content stays clear of the avatar (bottom-left) and of the top/bottom strips X crops on mobile. |
