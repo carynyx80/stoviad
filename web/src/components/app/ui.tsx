@@ -31,7 +31,7 @@ export function EmptyState({ title, body, children }: { title: string; body: Rea
       animate={{ opacity: 1, y: 0 }}
       className="relative overflow-hidden rounded-sm border border-dashed border-line px-6 py-14 text-center sm:py-20"
     >
-      <div aria-hidden className="mx-auto mb-6 h-16 w-16 rounded-full border border-gold/40 bg-[radial-gradient(circle,rgba(224,161,0,0.25),transparent_70%)]" />
+      <div aria-hidden className="mx-auto mb-6 h-16 w-16 rounded-full border border-gold/40 bg-[radial-gradient(circle,rgba(34,197,94,0.25),transparent_70%)]" />
       <p className="font-serif text-3xl italic text-bone sm:text-4xl">{title}</p>
       <div className="mx-auto mt-3 max-w-[46ch] text-sm text-bone-dim sm:text-base">{body}</div>
       {children && <div className="mt-6 flex justify-center">{children}</div>}

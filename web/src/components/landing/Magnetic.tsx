@@ -40,7 +40,7 @@ export default function MagneticCTA({
       <motion.div style={{ x: sx, y: sy }}>
         <Link
           href={href}
-          className={`group relative inline-flex items-center gap-4 rounded-full bg-gold text-ink font-display font-extrabold tracking-tight overflow-hidden ${pad} shadow-[0_0_0_1px_rgba(224,161,0,0.4),0_20px_60px_-15px_rgba(224,161,0,0.55)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold`}
+          className={`group relative inline-flex items-center gap-4 rounded-full bg-gold text-ink font-display font-extrabold tracking-tight overflow-hidden ${pad} shadow-[0_0_0_1px_rgba(34,197,94,0.4),0_20px_60px_-15px_rgba(34,197,94,0.55)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold`}
         >
           <span className="absolute inset-0 translate-y-full bg-bone transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)] group-hover:translate-y-0" />
           <span className="relative">{label}</span>

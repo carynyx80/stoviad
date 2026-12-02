@@ -6,8 +6,8 @@ export function StoviaMark({ className = "h-7 w-7", title }: { className?: strin
   return (
     <svg viewBox="20 20 92 92" className={className} role={title ? "img" : undefined} aria-hidden={title ? undefined : true}>
       {title ? <title>{title}</title> : null}
-      <path d={MOON_FILL} fill="#8e0b0b" />
-      <circle cx="66" cy="66" r="42" fill="none" stroke="#c4161c" strokeWidth="2.5" />
+      <path d={MOON_FILL} fill="#0a4f28" />
+      <circle cx="66" cy="66" r="42" fill="none" stroke="#2f9e5b" strokeWidth="2.5" />
     </svg>
   );
 }

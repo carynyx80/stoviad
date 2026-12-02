@@ -44,7 +44,7 @@ export default function Stats() {
                 key={i}
                 className="flex-1 origin-bottom"
                 animate={{
-                  backgroundColor: burned ? (danger ? "#c4161c" : "#e0a100") : "#1a1510",
+                  backgroundColor: burned ? (danger ? "#2f9e5b" : "#22c55e") : "#0f1a13",
                   scaleY: burned ? 1 : 0.55,
                 }}
                 transition={{ duration: 0.25 }}

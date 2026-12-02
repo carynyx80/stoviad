@@ -80,7 +80,7 @@ export function Slideshow() {
       onWheel={onWheel}
     >
       {/* grain / vignette */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_70%_40%,rgba(224,161,0,0.08),transparent_55%),radial-gradient(ellipse_at_10%_100%,rgba(142,11,11,0.22),transparent_50%)]" />
+      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_70%_40%,rgba(34,197,94,0.08),transparent_55%),radial-gradient(ellipse_at_10%_100%,rgba(10,79,40,0.22),transparent_50%)]" />
 
       {/* Top bar */}
       <header className="relative z-20 flex h-14 shrink-0 items-center justify-between px-4 sm:px-8">

@@ -5,7 +5,7 @@ export default function ElysiumBar() {
   return (
     <div
       aria-label="Built on Elysium"
-      className="relative z-[60] flex h-8 items-center justify-center gap-3 overflow-hidden border-b border-blood/60 bg-[linear-gradient(90deg,#3a0405_0%,#8e0b0b_50%,#3a0405_100%)] px-4 font-mono text-[10px] uppercase tracking-[0.28em] text-bone sm:text-[11px]"
+      className="relative z-[60] flex h-8 items-center justify-center gap-3 overflow-hidden border-b border-blood/60 bg-[linear-gradient(90deg,#021a0c_0%,#0a4f28_50%,#021a0c_100%)] px-4 font-mono text-[10px] uppercase tracking-[0.28em] text-bone sm:text-[11px]"
     >
       <span aria-hidden className="relative flex h-2 w-2">
         <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-gold opacity-60 motion-reduce:animate-none" />
