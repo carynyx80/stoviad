@@ -23,7 +23,10 @@ type Preflight =
   | { state: "idle" }
   | { state: "checking" }
   | { state: "rpc-error"; message: string }
-  | { state: "ready" | "no-funds" | "will-revert"; rpcChainId: number; block: bigint; balance: bigint; gas?: bigint; cost?: bigint; reason?: string };
+  | { state: "ready" | "no-funds" | "will-revert"; rpcChainId: number; block: bigint; balance: bigint; gas?: bigint; cost?: bigint; reason?: string; fees?: Fees };
+
+/** Fee fields handed to the wallet, so it does not need to fetch a gas price through its own RPC. */
+type Fees = { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint } | { gasPrice: bigint };
 
 const DEPLOY_DATA = encodeDeployData({ abi: stoviaAbi, bytecode: stoviaBytecode, args: [COMPANY_WALLET] });
 const fmt = (wei: bigint) => Number(formatEther(wei)).toLocaleString(undefined, { maximumFractionDigits: 6 });
@@ -37,10 +40,19 @@ async function runPreflight(account: Address): Promise<Preflight> {
     return { state: "rpc-error", message: `Couldn't reach ${RPC_URL}: ${errText(e)}` };
   }
   if (rpcChainId !== elysium.id) return { state: "rpc-error", message: `The RPC reports chain ${rpcChainId}, expected ${elysium.id}.` };
+  let fees: Fees = { gasPrice: gasPrice * BigInt(2) };
+  try {
+    const f = await c.estimateFeesPerGas();
+    if (f.maxFeePerGas !== undefined && f.maxPriorityFeePerGas !== undefined) {
+      fees = { maxFeePerGas: f.maxFeePerGas * BigInt(2), maxPriorityFeePerGas: f.maxPriorityFeePerGas };
+    }
+  } catch {
+    /* legacy-only chain: keep gasPrice */
+  }
   try {
     const gas = await c.estimateGas({ account, data: DEPLOY_DATA });
     const cost = gas * gasPrice;
-    return { state: balance >= cost ? "ready" : "no-funds", rpcChainId, block, balance, gas, cost };
+    return { state: balance >= cost ? "ready" : "no-funds", rpcChainId, block, balance, gas, cost, fees };
   } catch (e) {
     const reason = errText(e);
     const noFunds = /insufficient funds|exceeds balance|gas required exceeds/i.test(reason) || balance === BigInt(0);
@@ -101,7 +113,8 @@ export function DeployPanel() {
       setStep("signing");
       // Pass our own gas limit (+25%) so the wallet does not have to estimate it through its own RPC.
       const gas = p.state === "ready" && p.gas ? (p.gas * BigInt(125)) / BigInt(100) : undefined;
-      const h = await deployContract(config, { abi: stoviaAbi, bytecode: stoviaBytecode, args: [COMPANY_WALLET], chainId: elysium.id, gas });
+      const fees = p.state === "ready" ? p.fees : undefined;
+      const h = await deployContract(config, { abi: stoviaAbi, bytecode: stoviaBytecode, args: [COMPANY_WALLET], chainId: elysium.id, gas, ...(fees ?? {}) } as Parameters<typeof deployContract>[1]);
       setHash(h);
       setStep("confirming");
       const r = await waitForTransactionReceipt(config, { hash: h, chainId: elysium.id });
@@ -199,7 +212,7 @@ function PreflightView({ pre, onRecheck }: { pre: Preflight; onRecheck: () => vo
   return (
     <div className="space-y-3 rounded-sm border border-line p-4">
       {facts}
-      {pre.state === "ready" && <Note tone="ok">Network check passed. The deploy should go through; your wallet will receive a gas limit from this page.</Note>}
+      {pre.state === "ready" && <Note tone="ok">Network check passed. This page hands your wallet the gas limit and gas price, so it doesn't need to look them up. If your wallet still shows a fee warning, you can confirm.</Note>}
       {pre.state === "no-funds" && (
         <Note tone="blood">
           This wallet doesn&apos;t have enough {NATIVE_SYMBOL} <b>on {CHAIN_NAME}</b> to pay for the deploy{pre.cost !== undefined ? ` (needs about ${fmt(pre.cost)} ${NATIVE_SYMBOL})` : ""}. {NATIVE_SYMBOL} on Hyperliquid or HyperEVM doesn&apos;t count until it is bridged to {CHAIN_NAME} (chain {pre.rpcChainId}). Bridge some over, then check again.
